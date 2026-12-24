@@ -4,9 +4,15 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
 
 ---
 
-## Estado atual (2026-12-23)
+## Estado atual (2026-12-24)
 
-- **Concluído e validado localmente:**
+- **Arquitetura Unificada 100% Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (sem Nexus):**
+  - Configurado [.npmrc](file:///d:/VsCode/Molacalc/.npmrc) apontando exclusivamente para `https://registry.npmjs.org/` (zero dependência de `nexus3.weg.net`).
+  - Criados [package.json](file:///d:/VsCode/Molacalc/package.json), [tsconfig.json](file:///d:/VsCode/Molacalc/tsconfig.json), [next.config.mjs](file:///d:/VsCode/Molacalc/next.config.mjs) e [postcss.config.mjs](file:///d:/VsCode/Molacalc/postcss.config.mjs).
+  - Portado o motor completo para TypeScript em [materials.ts](file:///d:/VsCode/Molacalc/src/lib/springs/materials.ts), [engine.ts](file:///d:/VsCode/Molacalc/src/lib/springs/engine.ts), [optimizer.ts](file:///d:/VsCode/Molacalc/src/lib/springs/optimizer.ts) e testes em [springs.test.ts](file:///d:/VsCode/Molacalc/src/lib/springs/springs.test.ts) (`npm test`: 5/5 aprovados).
+  - Criados desenhos técnicos cotados em SVG nativo ([SpringDrawingSvg.tsx](file:///d:/VsCode/Molacalc/src/components/SpringDrawingSvg.tsx)), gráficos interativos Recharts ([SpringCharts.tsx](file:///d:/VsCode/Molacalc/src/components/SpringCharts.tsx)) e interface completa de 3 abas ([page.tsx](file:///d:/VsCode/Molacalc/src/app/page.tsx)) validada com `npm run build` (`Next.js 16.2.1 Turbopack`, `exit 0`).
+
+- **Concluído e validado localmente (núcleo Python de referência):**
   - Instalado **Python 3.12.8** (64-bit) com inclusão automática no `PATH` e dependências `numpy`, `scipy`, `matplotlib`, `plotly`, `streamlit`, `reportlab`, `fastapi`, `uvicorn` e `pytest`.
   - Criado e validado o módulo inicial [calculadora_molas.py](file:///d:/VsCode/Molacalc/calculadora_molas.py) sem dependências externas, contendo banco de materiais (`EN 10270-1/2/3`, `Nimonic 90`), verificação de flambagem, tolerâncias DIN 2095 e presets reais:
     - **WEG 10013078446 (Vapor — Nimonic 90):** validado a 20 °C (`R = 24.009 N/mm`, `F2 = 1248.47 N`), 300 °C (`R = 21.972 N/mm`, `F2 = 1142.54 N`) e 500 °C (`R = 20.662 N/mm`, `F2 = 1074.44 N`) — todos aprovados e incondicionalmente estáveis.
