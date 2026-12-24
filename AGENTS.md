@@ -3,6 +3,32 @@
 ##
 REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
 
+- 2026-12-23 — Criação do README.md completo documentando normas, funcionalidades, estrutura dos módulos, instalação, execução (Streamlit/FastAPI/pytest) e endpoints — main — revisão do arquivo Markdown
+
+- 2026-12-23 — Adição da otimização com bitolas comerciais (BITOLAS_COMERCIAIS_MM e otimizar_com_bitola_comercial com re-otimização de D, n e L0 e inicialização analítica SLSQP) em molas_otimizador.py, controles na aba 3 do app_streamlit.py e teste em test_molas.py — main — py_compile + pytest -v (13 passed in 6.57s)
+
+- 2026-12-23 — Adição da otimização com bitolas comerciais (BITOLAS_COMERCIAIS_MM e otimizar_com_bitola_comercial com re-otimização de D, n e L0 e inicialização analítica SLSQP) em molas_otimizador.py, controles na aba 3 do app_streamlit.py e teste em test_molas.py — main — py_compile + pytest -v (13 passed in 6.57s)
+
+- 2026-12-23 — Consolidação completa de Andamento.md espelhando todo o histórico do AGENTS.md (11 materiais, desenhos cotados, Goodman/relaxação/f_e, EN 10218-2, PDFs e gráficos Plotly dos 4 tipos de mola) — main — revisão do arquivo Markdown
+
+- 2026-12-23 — Implementação de tolerância de fio EN 10218-2 (ClasseToleranciaFio T3/T4/T5/AUTO, d_max) e τc_zul = 0,56·Rm em molas_engine.py, além de gráficos Plotly/Matplotlib e fichas técnicas PDF para Tração, Torção e Mola Prato em molas_plots_plotly.py, molas_plots.py, molas_pdf.py, app_streamlit.py e test_molas.py — main — smoke test Plotly 3 tipos + py_compile + pytest -v (12 passed in 9.98s)
+
+- 2026-12-23 — Adição do campo opcional de espiras totais nt (com cálculo automático quando 0) e exibição de n e nt no resumo da aba de Compressão em app_streamlit.py — main — py_compile app_streamlit.py (exit 0)
+
+- 2026-12-23 — Correção de sobreposição entre títulos e legendas nos gráficos Plotly (molas_plots_plotly.py) movendo legendas para abaixo do eixo X e melhorando contraste em tema escuro — main — smoke test Layout Plotly OK
+
+- 2026-12-23 — Implementação das tolerâncias exatas DIN 2095 / EN 15800 (k_f, a_F, A_L0, A_F1/F2/Fn), frequência natural f_e, relaxação térmica 48 h e diagrama de Goodman (N=10^7) em molas_engine.py, molas_plots.py, molas_plots_plotly.py, molas_pdf.py, app_streamlit.py e test_molas.py — main — smoke test Plotly + py_compile + pytest -v (10 passed in 6.42s)
+
+- 2026-12-23 — Ajuste de rótulos DIN 2095 para "Grau DIN 2095" (com tooltip) em app_streamlit.py e "Fator de grau (Q)" em molas_pdf.py — main — py_compile + pytest -v (9 passed)
+
+- 2026-12-23 — Adição de ClasseArameEN10270_2, SerieMolaPrato e classificador de curva h0/t em CalculadoraMolaPrato (molas_engine.py) e seletor de Série DIN 2093 / EN 16983 com st.info no app_streamlit.py — main — smoke test Prato + py_compile + pytest -v (9 passed in 3.62s)
+
+- 2026-12-23 — Criação de molas_desenho.py (desenhos técnicos cotados DIN 2095, EN 13906-2/3 e DIN 2092/2093 para Compressão, Tração, Torção e Prato) e integração no app_streamlit.py e molas_pdf.py — main — smoke test 4 desenhos + py_compile + pytest -v (9 passed in 4.20s)
+
+- 2026-12-23 — Ampliação do BANCO_MATERIAIS em molas_engine.py (+6 materiais EN 10089, EN 10270-3 e EN 12166) e adição do teste de regressão SRC Molas 19161145 em test_molas.py — main — pytest -v (9 passed in 3.76s)
+
+- 2026-12-23 — Adição do campo Fator de Segurança (FS) no motor de cálculo (molas_engine.py), no otimizador SLSQP (molas_otimizador.py) e nas abas de Compressão e Otimização do app_streamlit.py — main — smoke test FS=1.25 + py_compile + pytest -v (8 passed in 3.37s)
+
 - 2026-12-23 — Adição de .gitignore e requirements.txt, commit inicial e envio do projeto para o repositório remoto GitHub (edsontomaz/MolaCalc) — main — git push -u origin main
 
 - 2026-12-23 — Neutralização da interface no app_streamlit.py (seletor de ambiente Óleo/Vapor/Personalizado e campo livre de projeto no lugar de presets de clientes) e ajuste da norma do NIMONIC_90 em molas_engine.py — sem-git — py_compile + pytest -v (8 passed in 3.00s)

@@ -97,6 +97,30 @@ def test_src_molas_19161263_geometria():
     assert res["constantes"]["R_N_mm"] == pytest.approx(5.231, abs=0.03)
 
 
+def test_src_molas_19161145_referencia():
+    """Referência SRC Molas 19161145 (forças da folha original em kgf)."""
+    kgf_para_n = 9.80665
+    inp = MolaCompressaoInput(
+        nome_projeto="SRC Molas 19161145",
+        material=BANCO_MATERIAIS["EN_10270_1_SH"],
+        d=1.50,
+        D=12.50,
+        n=12.00,
+        nt=13.50,
+        L0=60.00,
+        s1=11.14,
+        s2=26.00,
+        temp_c=20.0,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+
+    assert res["geometria"]["De_mm"] == pytest.approx(14.00, abs=0.01)
+    assert res["geometria"]["Di_mm"] == pytest.approx(11.00, abs=0.01)
+    assert res["geometria"]["w"] == pytest.approx(8.33, abs=0.01)
+    assert res["constantes"]["R_N_mm"] == pytest.approx(2.20, abs=0.03)
+    assert res["pontos"]["P2"]["F_N"] == pytest.approx(5.83 * kgf_para_n, rel=0.02)
+
+
 def test_mola_tracao_torcao_prato():
     mat = BANCO_MATERIAIS["EN_10270_2_VD"]
 
@@ -153,3 +177,83 @@ def test_geracao_pdf_bytes(tmp_path):
     assert pdf_bytes.startswith(b"%PDF")
     assert caminho_pdf.exists()
     assert caminho_pdf.stat().st_size > 10_000
+
+
+def test_tolerancias_af_al0_e_frequencia_natural():
+    inp = MolaCompressaoInput(
+        nome_projeto="TGM BR010101 (Óleo 80 °C)",
+        material=BANCO_MATERIAIS["EN_10270_1_SH"],
+        d=6.0,
+        D=69.5,
+        n=3.0,
+        nt=5.0,
+        L0=110.0,
+        s1=15.0,
+        s2=50.0,
+        temp_c=80.0,
+        grau_din2095=GrauQualidadeDIN2095.GRAU_2,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+    tol = res["tolerancias_DIN2095"]
+
+    assert tol["k_f"] > 1.0
+    assert tol["A_L0_mm"] > 0.0
+    assert tol["A_F2_N"] > tol["A_F1_N"] > 0.0
+    assert res["frequencia_natural_Hz"] > 10.0
+    assert res["relaxacao_48h"]["relaxacao_48h_pct"] >= 0.0
+    assert "aprovado_vida_infinita" in res["goodman"]
+
+
+from molas_engine import ClasseToleranciaFio, tolerancia_fio_en10218_2
+from molas_pdf import (
+    gerar_ficha_tecnica_prato_pdf,
+    gerar_ficha_tecnica_torcao_pdf,
+    gerar_ficha_tecnica_tracao_pdf,
+)
+
+
+def test_tolerancia_fio_en10218_2_e_tau_c_zul():
+    assert tolerancia_fio_en10218_2(0.5)["classe"] == "T5"
+    assert tolerancia_fio_en10218_2(5.0)["classe"] == "T4"
+    assert tolerancia_fio_en10218_2(12.0)["classe"] == "T3"
+
+    inp = MolaCompressaoInput(
+        nome_projeto="Teste d_max e Rm",
+        material=BANCO_MATERIAIS["EN_10270_1_SH"],
+        d=5.0, D=40.0, n=6.0, L0=90.0, s2=20.0,
+        classe_tol_fio=ClasseToleranciaFio.AUTO,
+        rm_mpa=1600.0,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+    assert res["tolerancia_fio_EN10218_2"]["d_max_mm"] == pytest.approx(5.075, abs=0.001)
+    assert res["tau_c_zul_MPa"] == pytest.approx(896.0, abs=0.1)
+
+
+def test_pdfs_tracao_torcao_prato():
+    mat = BANCO_MATERIAIS["EN_10270_2_VD"]
+    c_tr = CalculadoraMolaTracao(MolaTracaoInput("T", mat, 4.0, 32.0, 10.0, 80.0, 50.0, 20.0, 80.0))
+    c_to = CalculadoraMolaTorcao(MolaTorcaoInput("R", mat, 3.0, 24.0, 6.0, 45.0, 30.0, 20.0))
+    c_pr = CalculadoraMolaPrato(MolaPratoInput("P", mat, 80.0, 40.5, 4.0, 2.2, 1.5, 2, 2))
+
+    assert gerar_ficha_tecnica_tracao_pdf(c_tr).startswith(b"%PDF")
+    assert gerar_ficha_tecnica_torcao_pdf(c_to).startswith(b"%PDF")
+    assert gerar_ficha_tecnica_prato_pdf(c_pr).startswith(b"%PDF")
+
+
+from molas_otimizador import BITOLAS_COMERCIAIS_MM, otimizar_com_bitola_comercial
+
+
+def test_otimizador_bitola_comercial():
+    out = otimizar_com_bitola_comercial(
+        material=BANCO_MATERIAIS["NIMONIC_90"],
+        temp_c=500.0,
+        F2_alvo=1000.0,
+        s2=40.0,
+        objetivo="massa",
+        fator_seguranca=1.2,
+    )
+    res = out["resultado"]
+    assert out["d_comercial_mm"] in BITOLAS_COMERCIAIS_MM
+    assert res["geometria"]["d_mm"] == out["d_comercial_mm"]
+    assert res["pontos"]["P2"]["F_N"] == pytest.approx(1000.0, rel=0.03)
+    assert res["flambagem"]["estavel"] is True

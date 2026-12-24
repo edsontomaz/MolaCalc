@@ -7,40 +7,52 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
 ## Estado atual (2026-12-23)
 
 - **Concluído e validado localmente:**
-  - Instalado **Python 3.12.8** (64-bit) com inclusão automática no `PATH` e dependências `numpy`, `scipy`, `matplotlib` e `streamlit`.
+  - Instalado **Python 3.12.8** (64-bit) com inclusão automática no `PATH` e dependências `numpy`, `scipy`, `matplotlib`, `plotly`, `streamlit`, `reportlab`, `fastapi`, `uvicorn` e `pytest`.
   - Criado e validado o módulo inicial [calculadora_molas.py](file:///d:/VsCode/Molacalc/calculadora_molas.py) sem dependências externas, contendo banco de materiais (`EN 10270-1/2/3`, `Nimonic 90`), verificação de flambagem, tolerâncias DIN 2095 e presets reais:
     - **WEG 10013078446 (Vapor — Nimonic 90):** validado a 20 °C (`R = 24.009 N/mm`, `F2 = 1248.47 N`), 300 °C (`R = 21.972 N/mm`, `F2 = 1142.54 N`) e 500 °C (`R = 20.662 N/mm`, `F2 = 1074.44 N`) — todos aprovados e incondicionalmente estáveis.
     - **TGM BR010101 (Óleo — EN 10270-1 SH, 80 °C):** validado (`R = 12.913 N/mm`, `F2 = 645.66 N`, `tau2 = 529.02 MPa`) — aprovado e incondicionalmente estável.
   - **Núcleo modular ([molas_engine.py](file:///d:/VsCode/Molacalc/molas_engine.py)):**
-    - `BANCO_MATERIAIS` compartilhado com `E(T)` e `G(T)` (interpolação de curva experimental e fórmula linear EN 13906-1).
-    - `CalculadoraMolaCompressao` (EN 13906-1 / DIN 2095, incluindo cálculo de massa em kg).
+    - `BANCO_MATERIAIS` compartilhado com 11 materiais (`EN 10270-1/2/3`, `EN 10089`, `EN 12166` CuSn6/CuBe2 e `Nimonic 90`), `E(T)` e `G(T)` (interpolação de curva experimental e fórmula linear EN 13906-1).
+    - `CalculadoraMolaCompressao` (EN 13906-1 / DIN 2095 / EN 15800 Anexo A / EN 10218-2, incluindo massa em kg, Fator de Segurança `FS`, tolerância de fio `T3`/`T4`/`T5`/`AUTO` com `d_max`, `τc_zul = 0,56·Rm`, tolerâncias exatas `k_f`, `a_F`, `A_L0`, `A_F1/F2/Fn`, frequência natural `f_e`, relaxação térmica 48 h e envelope de Goodman `N = 10^7`).
     - `CalculadoraMolaTracao` (EN 13906-2, incluindo pré-tensão `F0` e estimativa de flexão no gancho).
     - `CalculadoraMolaTorcao` (EN 13906-3, rigidez angular e tensão de flexão interna).
-    - `CalculadoraMolaPrato` (DIN 2092 / Belleville, empilhamento série/paralelo e tensões no bordo).
+    - `CalculadoraMolaPrato` (DIN 2092 / DIN 2093 / EN 16983, empilhamento série/paralelo, tensões no bordo, `SerieMolaPrato` e classificador de curva `h0/t`), além da enumeração `ClasseArameEN10270_2` (`FD`/`TD`/`VD`).
   - **Gráficos e painéis ([molas_plots.py](file:///d:/VsCode/Molacalc/molas_plots.py)):**
     - Curva Força × Deflexão (`F × s`) com marcações de `P1`, `P2`, `sn` e `sc`.
     - Curva de queda do módulo de cisalhamento `G(T)` com ponto de operação destacado.
     - Limite teórico de flambagem (`s/L0` vs. `ν·L0/D`) conforme Figura 6 da EN 13906-1.
+    - Diagrama de Goodman (`N = 10^7`) e curvas de relaxação térmica estimada (48 h).
+    - Curvas estáticas para **Tração**, **Torção** e **Mola Prato** (para embutir no PDF).
     - Exportação de painel único em PNG (`salvar_relatorio_png`).
   - **Otimização ([molas_otimizador.py](file:///d:/VsCode/Molacalc/molas_otimizador.py)):**
-    - Otimização restrita via `scipy.optimize.minimize` (`SLSQP`) para minimizar **massa** ou **tensão** atendendo `F2_alvo` em `s2`, com restrições de índice (`4 ≤ w ≤ 20`), tensão admissível, folga mínima e flambagem.
+    - Otimização restrita via `scipy.optimize.minimize` (`SLSQP`) para minimizar **massa** ou **tensão** atendendo `F2_alvo` em `s2`, com restrições de índice (`4 ≤ w ≤ 20`), tensão admissível com Fator de Segurança (`FS`), folga mínima e flambagem.
+    - Suporte a **bitolas comerciais** (`BITOLAS_COMERCIAIS_MM` e `otimizar_com_bitola_comercial`) com modos `auto`, `mais_proxima` e `acima`, fixando `d` comercial e re-otimizando `(D, n, L0)`.
   - **Gráficos interativos ([molas_plots_plotly.py](file:///d:/VsCode/Molacalc/molas_plots_plotly.py)):**
-    - Versões interativas com Plotly (`plotly_forca_deflexao`, `plotly_modulo_temperatura` e `plotly_limite_flambagem`) com zoom, pan, tooltips detalhados e legenda interativa, integradas ao [app_streamlit.py](file:///d:/VsCode/Molacalc/app_streamlit.py).
+    - Versões interativas com Plotly com zoom, pan, tooltips detalhados, legendas abaixo do eixo X e contraste ajustado para tema escuro, integradas ao [app_streamlit.py](file:///d:/VsCode/Molacalc/app_streamlit.py):
+      - **Compressão:** `plotly_forca_deflexao`, `plotly_modulo_temperatura`, `plotly_limite_flambagem`, `plotly_diagrama_goodman` e `plotly_relaxacao_termica`.
+      - **Demais tipos:** `plotly_tracao_forca_curso`, `plotly_torcao_momento_angulo` e `plotly_prato_forca_deflexao`.
+  - **Desenho técnico cotado ([molas_desenho.py](file:///d:/VsCode/Molacalc/molas_desenho.py)):**
+    - Representações técnicas cotadas em Matplotlib para **Compressão** (`DIN 2095 Fig. 1/2` com diagrama triangular `F × L` e vista de topo 270°), **Tração** (`EN 13906-2 / DIN 2097`), **Torção** (`EN 13906-3 / DIN 2088`) e **Mola Prato / Belleville** (`DIN 2092 / DIN 2093`), integradas ao [app_streamlit.py](file:///d:/VsCode/Molacalc/app_streamlit.py) e ao [molas_pdf.py](file:///d:/VsCode/Molacalc/molas_pdf.py).
   - **Interface web interativa ([app_streamlit.py](file:///d:/VsCode/Molacalc/app_streamlit.py)):**
-    - Três abas: **Compressão + Gráficos** (interface neutra com seletor de ambiente Óleo/Vapor/Personalizado, nome livre de projeto, gráficos Plotly e botão de download da ficha técnica em PDF), **Tração / Torção / Prato** e **Otimização (SciPy)** com gráfico Plotly e download da curva otimizada em PNG.
+    - Três abas:
+      - **Compressão + Gráficos:** interface neutra com seletor de ambiente Óleo/Vapor/Personalizado, campo opcional de espiras totais (`nt`) com exibição de `n` e `nt` no resumo, seleção de classe de tolerância do fio (`EN 10218-2`: `AUTO`/`T3`/`T4`/`T5`), campo de `Rm` mínimo (`τc_zul = 0,56·Rm`), Fator de Segurança `FS` com exibição de `FS real`, desenho técnico cotado, gráficos Plotly e download da ficha técnica em PDF.
+      - **Tração / Torção / Prato:** entradas dedicadas (incluindo seletor de Série `DIN 2093 / EN 16983` com `st.info` para Mola Prato), desenho técnico cotado, gráficos Plotly interativos e botões de download da ficha técnica em PDF para cada tipo.
+      - **Otimização (SciPy):** campo de `FS`, escolha entre minimizar massa ou tensão, arredondamento para bitola comercial (`auto`/`mais_proxima`/`acima`) com comparativo contínuo × comercial, gráfico Plotly e download da curva otimizada em PNG.
   - **Exportação de ficha técnica em PDF ([molas_pdf.py](file:///d:/VsCode/Molacalc/molas_pdf.py)):**
-    - Geração de PDF A4 via ReportLab com cabeçalho, tabela geométrica, pontos de operação (`P1`, `P2`, `Pn`, `Pbl`), tolerâncias DIN 2095, parecer de verificação e os 3 gráficos do `molas_plots.py`.
+    - Geração de PDF A4 via ReportLab para **Compressão** (desenho técnico, tabelas completas, tolerâncias `A_L0`/`A_F`, `f_e`, relaxação e 5 gráficos) e para **Tração**, **Torção** e **Mola Prato (Belleville)** (desenho técnico, tabela de parâmetros, parecer e curva de desempenho).
   - **API REST ([api_fastapi.py](file:///d:/VsCode/Molacalc/api_fastapi.py)):**
     - Endpoints `/materiais`, `/calcular/compressao`, `/relatorio/compressao.pdf` e `/otimizar/compressao` com Swagger em `/docs`.
+  - **Documentação ([README.md](file:///d:/VsCode/Molacalc/README.md)):**
+    - Documentação completa do projeto cobrindo normas de referência, funcionalidades, estrutura dos módulos, instalação, execução (Streamlit, FastAPI e `pytest`) e endpoints da API.
   - **Testes automatizados ([test_molas.py](file:///d:/VsCode/Molacalc/test_molas.py)):**
-    - Suíte `pytest` com 8 testes aprovados cobrindo WEG 10013078446 (20/300/500 °C), TGM BR010101 (80 °C), SRC Molas 19161263, Tração/Torção/Prato, otimizador SLSQP e geração de PDF.
+    - Suíte `pytest` com 13 testes aprovados cobrindo WEG 10013078446 (20/300/500 °C), TGM BR010101 (80 °C), SRC Molas 19161263 e 19161145, Tração/Torção/Prato, otimizador SLSQP (contínuo e bitola comercial), tolerâncias `A_F`/`A_L0`, `f_e`/relaxação/Goodman, EN 10218-2/`τc_zul` e geração de PDF dos 4 tipos de mola.
 
 ---
 
 ## Como executar localmente
 
 ```bash
-pip install numpy scipy matplotlib streamlit
+pip install -r requirements.txt
 streamlit run app_streamlit.py
 ```
 
@@ -50,8 +62,8 @@ streamlit run app_streamlit.py
 
 - [x] Salvar `molas_engine.py`, `molas_plots.py`, `molas_otimizador.py` e `app_streamlit.py` em `d:/VsCode/Molacalc/`.
 - [x] Instalar dependências (`numpy`, `scipy`, `matplotlib`, `streamlit`) e validar a execução de `app_streamlit.py`.
-- [ ] Adicionar cálculo exato das tolerâncias de força (`A_F`) e comprimento livre (`A_L0`) usando as equações de `k_f` e `a_F` da norma (além de `Q`, `e1` e `e2`).
+- [x] Adicionar cálculo exato das tolerâncias de força (`A_F`) e comprimento livre (`A_L0`) usando as equações de `k_f` e `a_F` da norma (além de `Q`, `e1` e `e2`).
 - [x] Implementar exportação de ficha técnica em PDF (modelo baseado em DIN 2099 / Anexo B) com gráficos e status de aprovação.
 - [x] Criar suíte de testes automatizados (`pytest`) cobrindo os presets WEG 10013078446, TGM BR010101 e SRC Molas 19161263.
-- [ ] Adicionar cálculo de frequência natural de ressonância (`f_e`) e curvas de relaxação térmica / Goodman no relatório.
+- [x] Adicionar cálculo de frequência natural de ressonância (`f_e`) e curvas de relaxação térmica / Goodman no relatório.
 - [x] Inicializar repositório Git, criar `requirements.txt` e enviar para `https://github.com/edsontomaz/MolaCalc.git`.
