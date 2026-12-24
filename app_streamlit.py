@@ -23,6 +23,7 @@ from molas_engine import (
 from molas_desenho import (
     desenhar_compressao,
     desenhar_prato,
+    desenhar_referencia_extremidades,
     desenhar_torcao,
     desenhar_tracao,
 )
@@ -127,6 +128,9 @@ with aba_comp:
             [TipoExtremidade.FECHADA_RETIFICADA, TipoExtremidade.FECHADA_NAO_RETIFICADA],
             format_func=lambda e: "Fechada e retificada (Fig. 1)" if e == TipoExtremidade.FECHADA_RETIFICADA else "Fechada sem retífica (Fig. 2)",
         )
+        fig_ref_ext = desenhar_referencia_extremidades(ext_sel)
+        st.pyplot(fig_ref_ext)
+        plt.close(fig_ref_ext)
         dh_in = st.number_input("Furo / alojamento Dh [mm] (0 = não verificar)", min_value=0.0, value=0.0, step=0.5)
         dd_in = st.number_input("Guia / mandril Dd [mm] (0 = não verificar)", min_value=0.0, value=0.0, step=0.5)
         with st.expander("Verificações avançadas (EN 13906-1)"):

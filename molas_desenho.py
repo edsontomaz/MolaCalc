@@ -321,3 +321,67 @@ def desenhar_prato(calc: CalculadoraMolaPrato) -> Figure:
     ax.axis("off")
     fig.tight_layout()
     return fig
+
+
+def desenhar_referencia_extremidades(
+    selecionada: TipoExtremidade = TipoExtremidade.FECHADA_RETIFICADA,
+) -> Figure:
+    """Comparativo visual entre Fig. 1 (retificada) e Fig. 2 (sem retífica) — DIN 2095 / EN 15800."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(5.8, 2.55))
+
+    def _desenhar_mola_exemplo(ax, retificada: bool, ativa: bool):
+        cor_borda = "#2563EB" if ativa else "#94A3B8"
+        cor_fio = "#111827"
+        lw_borda = 2.0 if ativa else 0.9
+
+        xs_esq = [-1.0, -1.0, -1.0, -1.0]
+        xs_dir = [1.0, 1.0, 1.0, 1.0]
+        ys_esq = [0.55, 1.45, 2.35, 3.25] if not retificada else [0.35, 1.25, 2.15, 3.05]
+        ys_dir = [0.15, 1.05, 1.95, 2.85] if not retificada else [0.35, 1.25, 2.15, 3.05]
+
+        for k in range(3):
+            ax.plot([xs_esq[k], xs_dir[k + 1]], [ys_esq[k], ys_dir[k + 1]], color=cor_fio, lw=1.4, zorder=1)
+            ax.plot([xs_dir[k], xs_esq[k + 1]], [ys_dir[k], ys_esq[k + 1]], color="#475569", lw=1.1, ls="-", zorder=0)
+
+        r_fio = 0.22
+        for x, y in zip(xs_esq + xs_dir, ys_esq + ys_dir):
+            ax.add_patch(
+                patches.Circle((x, y), r_fio, facecolor="#CBD5E1", edgecolor=cor_fio, lw=0.9, zorder=3)
+            )
+
+        if retificada:
+            ax.plot([-1.4, 1.4], [ys_esq[0] - 0.14, ys_esq[0] - 0.14], color=cor_fio, lw=1.8, zorder=4)
+            ax.plot([-1.4, 1.4], [ys_esq[-1] + 0.14, ys_esq[-1] + 0.14], color=cor_fio, lw=1.8, zorder=4)
+            ax.add_patch(patches.Rectangle((-1.4, ys_esq[-1] + 0.14), 2.8, 0.16, facecolor="#FFFFFF", edgecolor="none", zorder=3.5))
+            ax.add_patch(patches.Rectangle((-1.4, ys_esq[0] - 0.30), 2.8, 0.16, facecolor="#FFFFFF", edgecolor="none", zorder=3.5))
+            titulo = "Fig. 1 — Tipo 1\nFechada e retificada"
+            formula = "Lc ≤ nt · dmax"
+        else:
+            titulo = "Fig. 2 — Tipo 2\nFechada sem retífica"
+            formula = "Lc ≤ (nt + 1,5) · dmax"
+
+        ax.set_title(
+            titulo,
+            fontsize=8.3,
+            fontweight="bold" if ativa else "normal",
+            color="#1D4ED8" if ativa else "#475569",
+            pad=4,
+        )
+        ax.text(0.0, -0.35, formula, ha="center", va="top", fontsize=7.6, color="#1F2937")
+        ax.set_xlim(-1.65, 1.65)
+        ax.set_ylim(-0.78, 3.85)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.set_facecolor("#EFF6FF" if ativa else "#F8FAFC")
+        for spine in ax.spines.values():
+            spine.set_edgecolor(cor_borda)
+            spine.set_linewidth(lw_borda)
+
+    _desenhar_mola_exemplo(
+        ax1, retificada=True, ativa=(selecionada == TipoExtremidade.FECHADA_RETIFICADA)
+    )
+    _desenhar_mola_exemplo(
+        ax2, retificada=False, ativa=(selecionada == TipoExtremidade.FECHADA_NAO_RETIFICADA)
+    )
+    fig.tight_layout(pad=0.6)
+    return fig

@@ -314,3 +314,46 @@ def test_fisica_avancada_en13906_1():
     # Palmgren-Miner
     assert res["palmgren_miner"] is not None
     assert res["palmgren_miner"]["dano_total_D"] >= 0.0
+
+
+def test_src_molas_19161144():
+    inp = MolaCompressaoInput(
+        nome_projeto="WEG TGM 19161144 (Classe_C64)",
+        material=BANCO_MATERIAIS["EN_10270_1_SH"],  # G = 81_500 MPa a 20 °C
+        d=3.50,
+        D=24.50,
+        n=9.50,
+        nt=11.00,
+        L0=66.00,
+        s1=7.18,
+        s2=16.75,
+        temp_c=20.0,
+        fabricacao=TipoFabricacao.FRIO,
+        extremidade=TipoExtremidade.FECHADA_RETIFICADA,
+        tau_adm=994.0,  # 101,36 kgf/mm² × 9,80665
+        d_max=3.50,     # fixa nominal para comparar direto com a folha SRC Molas
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+    g = res["geometria"]
+    p1 = res["pontos"]["P1"]
+    p2 = res["pontos"]["P2"]
+
+    # Geometria e rigidez
+    assert g["w"] == pytest.approx(7.00, abs=0.01)
+    assert g["De_mm"] == pytest.approx(28.00, abs=0.01)
+    assert g["Di_mm"] == pytest.approx(21.00, abs=0.01)
+    assert g["nt"] == pytest.approx(11.00, abs=0.01)
+    assert res["constantes"]["R_N_mm"] == pytest.approx(10.94, abs=0.05)  # 1,12 kgf/mm
+
+    # Pontos P1 e P2 (força em N e tensão corrigida τk em MPa)
+    assert p1["L_mm"] == pytest.approx(58.82, abs=0.02)
+    assert p1["F_N"] == pytest.approx(78.55, abs=0.5)       # 8,01 kgf
+    assert p1["tau_k_MPa"] == pytest.approx(137.10, abs=1.0)  # 13,98 kgf/mm²
+
+    assert p2["L_mm"] == pytest.approx(49.25, abs=0.02)
+    assert p2["F_N"] == pytest.approx(183.19, abs=0.5)      # 18,68 kgf
+    assert p2["tau_k_MPa"] == pytest.approx(319.99, abs=1.5)  # 32,63 kgf/mm²
+
+    # Lc pela EN 13906-1 (nt · d_max = 11,0 × 3,50 = 38,50 mm)
+    # Na folha SRC Molas consta Lbl = (Ig - 0,5) × d = 36,75 mm
+    assert g["Lc_mm"] == pytest.approx(38.50, abs=0.05)
