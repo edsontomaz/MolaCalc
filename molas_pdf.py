@@ -174,23 +174,33 @@ def gerar_ficha_tecnica_pdf(
     # 3. Tabela de Tolerâncias DIN 2095 e Flambagem
     elementos.append(Paragraph("3. Tolerâncias DIN 2095 e Verificação de Estabilidade", subtitulo_style))
     sk_texto = f"{fl['sK_mm']:.2f} mm" if fl["sK_mm"] is not None else "Incondicionalmente estável"
-    tab_tol = Table(
-        [
-            ["Critério", "Especificação / Valor", "Observação para Cotação / Inspeção"],
-            ["Fator de grau (Q)", f"{tol['Q']}", f"Grau {calc.inp.grau_din2095.value} (DIN 2095)"],
-            ["Tolerância comprimento (A_L0)", f"± {tol['A_L0_mm']:.2f} mm", f"k_f = {tol['k_f']} | a_F = {tol['a_F']}"],
-            ["Tolerância força F1 (A_F1)", f"± {tol['A_F1_N']:.2f} N", "EN 15800 Anexo A"],
-            ["Tolerância força F2 (A_F2)", f"± {tol['A_F2_N']:.2f} N", "EN 15800 Anexo A"],
-            ["Tolerância força Fn (A_Fn)", f"± {tol['A_Fn_N']:.2f} N", "EN 15800 Anexo A"],
-            ["Perpendicularidade (e1 máx.)", f"{tol['e1_max_mm']:.2f} mm", "Desvio angular da face em relação à geratriz"],
-            ["Paralelismo (e2 máx.)", f"{tol['e2_max_mm']:.2f} mm", "Desvio entre faces extremas retificadas"],
-            ["Tensão admissível (τ adm)", f"{res['tau_adm_MPa']} MPa", "Referência de projeto para o regime selecionado"],
-            ["Flambagem (ν·L0/D)", f"{fl['lambda_nu']} (ν = {fl['nu']})", f"sK = {sk_texto} | Estável: {'Sim' if fl['estavel'] else 'Não'}"],
-            ["Frequência natural (fe)", f"{res['frequencia_natural_Hz']:.2f} Hz", "1ª ordem — EN 13906-1 Eq. (20)"],
-            ["Relaxação estimada (48 h)", f"≈ {res['relaxacao_48h']['relaxacao_48h_pct']:.2f} %", "Indicativa (ref. EN 13906-1 Anexo A)"],
-        ],
-        colWidths=[48 * mm, 48 * mm, 86 * mm],
-    )
+    linhas_tol = [
+        ["Critério", "Especificação / Valor", "Observação para Cotação / Inspeção"],
+        ["Fator de grau (Q)", f"{tol['Q']}", f"Grau {calc.inp.grau_din2095.value} (DIN 2095)"],
+        ["Tolerância comprimento (A_L0)", f"± {tol['A_L0_mm']:.2f} mm", f"k_f = {tol['k_f']} | a_F = {tol['a_F']}"],
+        ["Tolerância força F1 (A_F1)", f"± {tol['A_F1_N']:.2f} N", "EN 15800 Anexo A"],
+        ["Tolerância força F2 (A_F2)", f"± {tol['A_F2_N']:.2f} N", "EN 15800 Anexo A"],
+        ["Tolerância força Fn (A_Fn)", f"± {tol['A_Fn_N']:.2f} N", "EN 15800 Anexo A"],
+        ["Perpendicularidade (e1 máx.)", f"{tol['e1_max_mm']:.2f} mm", "Desvio angular da face em relação à geratriz"],
+        ["Paralelismo (e2 máx.)", f"{tol['e2_max_mm']:.2f} mm", "Desvio entre faces extremas retificadas"],
+        ["Tensão admissível (τ adm)", f"{res['tau_adm_MPa']} MPa", "Referência de projeto para o regime selecionado"],
+        ["Flambagem (ν·L0/D)", f"{fl['lambda_nu']} (ν = {fl['nu']})", f"sK = {sk_texto} | Estável: {'Sim' if fl['estavel'] else 'Não'}"],
+        ["Frequência natural (fe)", f"{res['frequencia_natural_Hz']:.2f} Hz", "1ª ordem — EN 13906-1 Eq. (20)"],
+        ["Relaxação estimada (48 h)", f"≈ {res['relaxacao_48h']['relaxacao_48h_pct']:.2f} %", res["relaxacao_48h"].get("fonte", "Indicativa (ref. EN 13906-1 Anexo A)")],
+        ["Tolerância diâmetro (A_D)", f"± {tol['A_D_mm']:.2f} mm" if tol.get("A_D_mm") is not None else "fora faixa (0,63–200 mm)", "EN 15800 Tabela 3"],
+        ["Pressão de retífica (R/d)", f"{res['retifica_EN15800']['R_sobre_d_N_mm2']:.4f} N/mm²", res["retifica_EN15800"]["status"]],
+        ["De / Di / L0 na temp.", f"{res['dilatacao_termica']['De_T_mm']:.2f} / {res['dilatacao_termica']['Di_T_mm']:.2f} / {res['dilatacao_termica']['L0_T_mm']:.2f} mm", f"ΔT = {res['dilatacao_termica']['delta_T_C']:.1f} °C"],
+        ["Tensão de impacto (τSt)", f"{res['tensao_impacto_MPa']:.2f} MPa", f"vSt = {calc.inp.velocidade_impacto_m_s:.2f} m/s"],
+        ["Acabamento / Fadiga", "Jateada (ISO 26910-1)" if calc.inp.shot_peened else "Não jateada", f"Limite N ≥ {res['N_limite_vida_infinita']:.0e}"],
+    ]
+    if res.get("carga_transversal"):
+        tr = res["carga_transversal"]
+        linhas_tol.append([
+            "Carga transversal (FQ / sQ)",
+            f"{tr['FQ_N']:.1f} N / {tr['sQ_mm']:.2f} mm",
+            f"RQ = {tr['RQ_N_mm']:.2f} N/mm | τmax = {tr['tau_max_MPa']:.1f} MPa",
+        ])
+    tab_tol = Table(linhas_tol, colWidths=[48 * mm, 48 * mm, 86 * mm])
     tab_tol.setStyle(_estilo_tabela("#2E5B4E"))
     elementos.append(tab_tol)
 

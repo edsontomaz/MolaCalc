@@ -117,18 +117,57 @@ with aba_comp:
             min_value=0.0, max_value=3000.0, value=0.0, step=50.0,
             help="Quando informado, calcula automaticamente τc_zul = 0,56 · Rm (EN 13906-1 §10.1.1).",
         )
+        fab_sel = st.selectbox(
+            "Processo de fabricação",
+            [TipoFabricacao.FRIO, TipoFabricacao.QUENTE],
+            format_func=lambda f: "Enrolada a frio (EN 10270 / ≤ 20 mm)" if f == TipoFabricacao.FRIO else "Enrolada a quente (EN 10089 / 8–100 mm)",
+        )
+        ext_sel = st.selectbox(
+            "Tipo de extremidade",
+            [TipoExtremidade.FECHADA_RETIFICADA, TipoExtremidade.FECHADA_NAO_RETIFICADA],
+            format_func=lambda e: "Fechada e retificada (Fig. 1)" if e == TipoExtremidade.FECHADA_RETIFICADA else "Fechada sem retífica (Fig. 2)",
+        )
+        dh_in = st.number_input("Furo / alojamento Dh [mm] (0 = não verificar)", min_value=0.0, value=0.0, step=0.5)
+        dd_in = st.number_input("Guia / mandril Dd [mm] (0 = não verificar)", min_value=0.0, value=0.0, step=0.5)
+        with st.expander("Verificações avançadas (EN 13906-1)"):
+            fq_in = st.number_input(
+                "Carga transversal FQ [N] (0 = não aplicar)",
+                min_value=0.0, value=0.0, step=10.0,
+                help="Calcula RQ, sQ e tensão combinada τmax conforme §9.13 Eqs. (21)–(28).",
+            )
+            vst_in = st.number_input(
+                "Velocidade de impacto vSt [m/s] (0 = sem impacto)",
+                min_value=0.0, value=0.0, step=0.5,
+                help="Calcula τSt = vSt · √(2·10⁻³·ρ·G) conforme §9.15 Eq. (30).",
+            )
+            shot_peened = st.checkbox(
+                "Mola jateada (shot-peened — ISO 26910-1)",
+                value=False,
+                help="Aplica envelope de Goodman tipo Fig. 19 (vs. Fig. 20 não jateada).",
+            )
+            corrosivo = st.checkbox(
+                "Ambiente corrosivo / atrito lateral",
+                value=False,
+                help="Ativa aviso normativo da EN 13906-1 §6.8.2 e §10.3.",
+            )
 
     inp = MolaCompressaoInput(
         nome_projeto=nome_projeto,
         material=BANCO_MATERIAIS[mat_sel],
         d=d, D=D, n=n, nt=nt_in if nt_in > 0 else None, L0=L0, s1=s1, s2=s2, temp_c=temp_c,
-        fabricacao=TipoFabricacao.FRIO,
-        extremidade=TipoExtremidade.FECHADA_RETIFICADA,
+        fabricacao=fab_sel,
+        extremidade=ext_sel,
         regime=RegimeCarga.DINAMICO if regime == "dinamico" else RegimeCarga.ESTATICO,
         grau_din2095=GrauQualidadeDIN2095(grau),
         fator_seguranca=fs_alvo,
         classe_tol_fio=classe_tol,
         rm_mpa=rm_in if rm_in > 0 else None,
+        dh_alojamento_mm=dh_in if dh_in > 0 else None,
+        dd_guia_mm=dd_in if dd_in > 0 else None,
+        forca_transversal_N=fq_in,
+        velocidade_impacto_m_s=vst_in,
+        shot_peened=shot_peened,
+        ambiente_corrosivo=corrosivo,
     )
     calc = CalculadoraMolaCompressao(inp)
     res = calc.calcular()
@@ -154,11 +193,27 @@ with aba_comp:
         st.caption(
             f"Fio {tf['classe']}: **d_max = {tf['d_max_mm']:.4f} mm** (±{tf['tol_mm']:.4f} mm)  |  "
             + (
-                f"τc_zul = **{res['tau_c_zul_MPa']} MPa** (0,56·Rm)"
+                f"τc_zul = **{res['tau_c_zul_MPa']} MPa** ({res['origem_tau_c_zul']})"
                 if res["tau_c_zul_MPa"]
                 else f"τ_adm = **{res['tau_adm_MPa']} MPa**"
             )
         )
+        ad_txt = f"±{res['tolerancias_DIN2095']['A_D_mm']:.2f} mm" if res["tolerancias_DIN2095"]["A_D_mm"] is not None else "n/d"
+        dt = res["dilatacao_termica"]
+        ret = res["retifica_EN15800"]
+        st.caption(
+            f"A_D = **{ad_txt}**  |  "
+            f"Retífica (R/d) = **{ret['R_sobre_d_N_mm2']:.4f} N/mm²** ({ret['status']})  |  "
+            f"A {res['temperatura_C']:.0f} °C: **De={dt['De_T_mm']:.2f}**, **Di={dt['Di_T_mm']:.2f}**, **L0={dt['L0_T_mm']:.2f} mm**"
+        )
+        extras = []
+        if res["carga_transversal"] is not None:
+            tr = res["carga_transversal"]
+            extras.append(f"Transversal: **sQ = {tr['sQ_mm']:.2f} mm**, **τmax = {tr['tau_max_MPa']:.1f} MPa**")
+        if res["tensao_impacto_MPa"] > 0:
+            extras.append(f"Impacto: **τSt = {res['tensao_impacto_MPa']:.1f} MPa**")
+        extras.append(f"Goodman: **N ≥ {res['N_limite_vida_infinita']:.0e}** ({'jateada' if shot_peened else 'não jateada'})")
+        st.caption("  |  ".join(extras))
 
         fig_des = desenhar_compressao(calc)
         st.pyplot(fig_des)

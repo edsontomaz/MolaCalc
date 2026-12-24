@@ -13,7 +13,7 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
     - **TGM BR010101 (Óleo — EN 10270-1 SH, 80 °C):** validado (`R = 12.913 N/mm`, `F2 = 645.66 N`, `tau2 = 529.02 MPa`) — aprovado e incondicionalmente estável.
   - **Núcleo modular ([molas_engine.py](file:///d:/VsCode/Molacalc/molas_engine.py)):**
     - `BANCO_MATERIAIS` compartilhado com 11 materiais (`EN 10270-1/2/3`, `EN 10089`, `EN 12166` CuSn6/CuBe2 e `Nimonic 90`), `E(T)` e `G(T)` (interpolação de curva experimental e fórmula linear EN 13906-1).
-    - `CalculadoraMolaCompressao` (EN 13906-1 / DIN 2095 / EN 15800 Anexo A / EN 10218-2, incluindo massa em kg, Fator de Segurança `FS`, tolerância de fio `T3`/`T4`/`T5`/`AUTO` com `d_max`, `τc_zul = 0,56·Rm`, tolerâncias exatas `k_f`, `a_F`, `A_L0`, `A_F1/F2/Fn`, frequência natural `f_e`, relaxação térmica 48 h e envelope de Goodman `N = 10^7`).
+    - `CalculadoraMolaCompressao` (EN 13906-1 / DIN 2095 / EN 15800 Tabela 3 & §5.2 / EN 10218-2, incluindo massa em kg, Fator de Segurança `FS`, tolerância de fio `T3`/`T4`/`T5`/`AUTO` com `d_max`, `τc_zul` a frio `0,56·Rm` e a quente Fig. 7 EN 10089, ajuste `E/G` por `Rm` em EN 10270-3, tolerâncias exatas `A_D`, `k_f`, `a_F`, `A_L0`, `A_F1/F2/Fn`, critério de retífica `R/d`, dilatação térmica com folgas `Dh`/`Dd`, carga transversal `FQ`/`sQ`/`RQ`, tensão de impacto `τSt`, dano acumulado Palmgren-Miner, curvas de relaxação 48 h por classe Fig. 9/A.2/A.4, frequência natural `f_e`, envelope de Goodman com shot-peening ISO 26910-1 e alerta de corrosão).
     - `CalculadoraMolaTracao` (EN 13906-2, incluindo pré-tensão `F0` e estimativa de flexão no gancho).
     - `CalculadoraMolaTorcao` (EN 13906-3, rigidez angular e tensão de flexão interna).
     - `CalculadoraMolaPrato` (DIN 2092 / DIN 2093 / EN 16983, empilhamento série/paralelo, tensões no bordo, `SerieMolaPrato` e classificador de curva `h0/t`), além da enumeração `ClasseArameEN10270_2` (`FD`/`TD`/`VD`).
@@ -35,7 +35,7 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
     - Representações técnicas cotadas em Matplotlib para **Compressão** (`DIN 2095 Fig. 1/2` com diagrama triangular `F × L` e vista de topo 270°), **Tração** (`EN 13906-2 / DIN 2097`), **Torção** (`EN 13906-3 / DIN 2088`) e **Mola Prato / Belleville** (`DIN 2092 / DIN 2093`), integradas ao [app_streamlit.py](file:///d:/VsCode/Molacalc/app_streamlit.py) e ao [molas_pdf.py](file:///d:/VsCode/Molacalc/molas_pdf.py).
   - **Interface web interativa ([app_streamlit.py](file:///d:/VsCode/Molacalc/app_streamlit.py)):**
     - Três abas:
-      - **Compressão + Gráficos:** interface neutra com seletor de ambiente Óleo/Vapor/Personalizado, campo opcional de espiras totais (`nt`) com exibição de `n` e `nt` no resumo, seleção de classe de tolerância do fio (`EN 10218-2`: `AUTO`/`T3`/`T4`/`T5`), campo de `Rm` mínimo (`τc_zul = 0,56·Rm`), Fator de Segurança `FS` com exibição de `FS real`, desenho técnico cotado, gráficos Plotly e download da ficha técnica em PDF.
+      - **Compressão + Gráficos:** interface neutra com seletor de ambiente Óleo/Vapor/Personalizado, processo de fabricação (Frio/Quente), tipo de extremidade (retificada/sem retífica), folgas `Dh`/`Dd`, campo opcional de espiras totais (`nt`), classe de tolerância do fio (`EN 10218-2`), `Rm` mínimo, Fator de Segurança `FS`, resumo de `A_D`, `R/d` e dilatação térmica, desenho técnico cotado, gráficos Plotly e download da ficha técnica em PDF.
       - **Tração / Torção / Prato:** entradas dedicadas (incluindo seletor de Série `DIN 2093 / EN 16983` com `st.info` para Mola Prato), desenho técnico cotado, gráficos Plotly interativos e botões de download da ficha técnica em PDF para cada tipo.
       - **Otimização (SciPy):** campo de `FS`, escolha entre minimizar massa ou tensão, arredondamento para bitola comercial (`auto`/`mais_proxima`/`acima`) com comparativo contínuo × comercial, gráfico Plotly e download da curva otimizada em PNG.
   - **Exportação de ficha técnica em PDF ([molas_pdf.py](file:///d:/VsCode/Molacalc/molas_pdf.py)):**
@@ -45,7 +45,7 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
   - **Documentação ([README.md](file:///d:/VsCode/Molacalc/README.md)):**
     - Documentação completa do projeto cobrindo normas de referência, funcionalidades, estrutura dos módulos, instalação, execução (Streamlit, FastAPI e `pytest`) e endpoints da API.
   - **Testes automatizados ([test_molas.py](file:///d:/VsCode/Molacalc/test_molas.py)):**
-    - Suíte `pytest` com 13 testes aprovados cobrindo WEG 10013078446 (20/300/500 °C), TGM BR010101 (80 °C), SRC Molas 19161263 e 19161145, Tração/Torção/Prato, otimizador SLSQP (contínuo e bitola comercial), tolerâncias `A_F`/`A_L0`, `f_e`/relaxação/Goodman, EN 10218-2/`τc_zul` e geração de PDF dos 4 tipos de mola.
+    - Suíte `pytest` com 15 testes aprovados cobrindo WEG 10013078446 (20/300/500 °C), TGM BR010101 (80 °C), SRC Molas 19161263 e 19161145, Tração/Torção/Prato, otimizador SLSQP (contínuo e bitola comercial), tolerâncias `A_D`/`A_F`/`A_L0`, `f_e`/relaxação/Goodman, EN 10218-2/`τc_zul` frio e quente, dilatação térmica, retífica `R/d`, física avançada EN 13906-1 (`FQ`/`τSt`/Palmgren-Miner/shot-peening) e geração de PDF dos 4 tipos de mola.
 
 ---
 

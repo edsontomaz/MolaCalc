@@ -90,6 +90,78 @@ def tolerancia_fio_en10218_2(
     }
 
 
+# Tabela 3 da EN 15800:2008 — Permissible variations AD [mm] para D de 0,63 a 200 mm
+# Chave: (D_min_excl, D_max_incl) -> {grau: (w_4_8, w_8_14, w_14_20)}
+TABELA_AD_EN15800: Dict[tuple[float, float], Dict[int, tuple[float, float, float]]] = {
+    (0.63, 1.0):   {1: (0.05, 0.07, 0.10), 2: (0.07, 0.10, 0.15), 3: (0.10, 0.15, 0.20)},
+    (1.0, 1.6):    {1: (0.05, 0.07, 0.10), 2: (0.08, 0.10, 0.15), 3: (0.15, 0.20, 0.30)},
+    (1.6, 2.5):    {1: (0.07, 0.10, 0.15), 2: (0.10, 0.15, 0.20), 3: (0.20, 0.30, 0.40)},
+    (2.5, 4.0):    {1: (0.10, 0.10, 0.15), 2: (0.15, 0.20, 0.25), 3: (0.30, 0.40, 0.50)},
+    (4.0, 6.3):    {1: (0.10, 0.15, 0.20), 2: (0.20, 0.25, 0.30), 3: (0.40, 0.50, 0.60)},
+    (6.3, 10.0):   {1: (0.15, 0.15, 0.20), 2: (0.25, 0.30, 0.35), 3: (0.50, 0.60, 0.70)},
+    (10.0, 16.0):  {1: (0.15, 0.20, 0.25), 2: (0.30, 0.35, 0.40), 3: (0.60, 0.70, 0.80)},
+    (16.0, 25.0):  {1: (0.20, 0.25, 0.30), 2: (0.35, 0.45, 0.50), 3: (0.70, 0.90, 1.00)},
+    (25.0, 31.5):  {1: (0.25, 0.30, 0.35), 2: (0.40, 0.50, 0.60), 3: (0.80, 1.00, 1.20)},
+    (31.5, 40.0):  {1: (0.25, 0.30, 0.35), 2: (0.50, 0.60, 0.70), 3: (1.00, 1.20, 1.50)},
+    (40.0, 50.0):  {1: (0.30, 0.40, 0.50), 2: (0.60, 0.80, 0.90), 3: (1.20, 1.50, 1.80)},
+    (50.0, 63.0):  {1: (0.40, 0.50, 0.60), 2: (0.80, 1.00, 1.10), 3: (1.50, 2.00, 2.30)},
+    (63.0, 80.0):  {1: (0.50, 0.70, 0.80), 2: (1.00, 1.20, 1.40), 3: (1.80, 2.40, 2.80)},
+    (80.0, 100.0): {1: (0.60, 0.80, 0.90), 2: (1.20, 1.50, 1.70), 3: (2.30, 3.00, 3.50)},
+    (100.0, 125.0):{1: (0.70, 1.00, 1.10), 2: (1.40, 1.90, 2.20), 3: (2.80, 3.70, 4.40)},
+    (125.0, 160.0):{1: (0.90, 1.20, 1.40), 2: (1.80, 2.30, 2.70), 3: (3.50, 4.60, 5.40)},
+    (160.0, 200.0):{1: (1.20, 1.50, 1.70), 2: (2.10, 2.90, 3.30), 3: (4.20, 5.70, 6.60)},
+}
+
+
+def tolerancia_diametro_ad_en15800(
+    D_mm: float,
+    w: float,
+    grau: int,
+) -> Optional[float]:
+    """
+    Retorna a tolerância simétrica ±AD [mm] para D (e correspondentemente De/Di)
+    conforme Tabela 3 da EN 15800:2008. Retorna None se D > 200 mm ou D <= 0,63 mm.
+    """
+    if D_mm <= 0.63 or D_mm > 200.0:
+        return None
+    if w <= 8.0:
+        idx = 0
+    elif w <= 14.0:
+        idx = 1
+    else:
+        idx = 2
+
+    for (d_min, d_max), valores in TABELA_AD_EN15800.items():
+        if d_min < D_mm <= d_max:
+            return valores[grau][idx]
+    return None
+
+
+def tau_c_zul_quente_en10089(d_mm: float) -> float:
+    """
+    Aproximação interpolada da Figura 7 da EN 13906-1:2013 para molas enroladas
+    a quente em aços EN 10089 (8 mm <= d <= 60 mm).
+    """
+    pontos = [
+        (8.0, 960.0),
+        (10.0, 930.0),
+        (15.0, 875.0),
+        (20.0, 835.0),
+        (30.0, 790.0),
+        (40.0, 755.0),
+        (50.0, 730.0),
+        (60.0, 710.0),
+    ]
+    if d_mm <= pontos[0][0]:
+        return pontos[0][1]
+    if d_mm >= pontos[-1][0]:
+        return pontos[-1][1]
+    for (x0, y0), (x1, y1) in zip(pontos, pontos[1:]):
+        if x0 <= d_mm <= x1:
+            return y0 + (y1 - y0) * (d_mm - x0) / (x1 - x0)
+    return pontos[-1][1]
+
+
 @dataclass
 class MaterialMola:
     nome: str
@@ -102,6 +174,7 @@ class MaterialMola:
     sigma_adm_padrao: float = 0.0  # Tensão normal (flexão) admissível [MPa]
     poisson: float = 0.30
     rm_min_mpa: Optional[float] = None  # Resistência mínima à tração Rm [MPa]
+    alpha_dilatacao: float = 12.0e-6    # Coef. dilatação linear térmico típico [1/°C]
     curva_g_temp: List[Tuple[float, float]] = field(default_factory=list)
 
     def shear_modulus(self, temp_c: float) -> float:
@@ -141,18 +214,21 @@ BANCO_MATERIAIS: Dict[str, MaterialMola] = {
         norma="EN 10270-3",
         e_20=205_000.0, g_20=79_000.0, densidade=7.85,
         fator_temp_r=0.40e-3, tau_adm_padrao=700.0, sigma_adm_padrao=1000.0,
+        alpha_dilatacao=16.0e-6,
     ),
     "EN_10270_3_14568": MaterialMola(
         nome="Inox X7CrNiAl17-7 (1.4568, cond. HT)",
         norma="EN 10270-3",
         e_20=200_000.0, g_20=78_000.0, densidade=7.85,
         fator_temp_r=0.40e-3, tau_adm_padrao=720.0, sigma_adm_padrao=1050.0,
+        alpha_dilatacao=16.0e-6,
     ),
     "NIMONIC_90": MaterialMola(
         nome="Nimonic 90 (Vapor / Alta Temperatura)",
         norma="Curva de referência / DIN 2089",
         e_20=210_000.0, g_20=82_500.0, densidade=8.18,
         tau_adm_padrao=500.0, sigma_adm_padrao=780.0,
+        alpha_dilatacao=13.4e-6,
         curva_g_temp=[
             (20.0, 82_500.0),
             (300.0, 75_500.0),
@@ -170,30 +246,35 @@ BANCO_MATERIAIS: Dict[str, MaterialMola] = {
         norma="EN 10270-3",
         e_20=185_000.0, g_20=73_000.0, densidade=7.85,
         fator_temp_r=0.40e-3, tau_adm_padrao=680.0, sigma_adm_padrao=980.0,
+        alpha_dilatacao=16.0e-6,
     ),
     "EN_10270_3_14401": MaterialMola(
         nome="Inox X5CrNiMo17-12-2 (1.4401, cond. HT)",
         norma="EN 10270-3",
         e_20=180_000.0, g_20=71_000.0, densidade=7.85,
         fator_temp_r=0.40e-3, tau_adm_padrao=650.0, sigma_adm_padrao=950.0,
+        alpha_dilatacao=16.0e-6,
     ),
     "EN_10270_3_14539": MaterialMola(
         nome="Inox X1NiCrMoCu25-20-5 (1.4539, cond. HT)",
         norma="EN 10270-3",
         e_20=185_000.0, g_20=71_000.0, densidade=7.85,
         fator_temp_r=0.40e-3, tau_adm_padrao=620.0, sigma_adm_padrao=900.0,
+        alpha_dilatacao=16.0e-6,
     ),
     "EN_12166_CUSN6": MaterialMola(
         nome="Bronze Fosforoso CuSn6 R950",
         norma="EN 12166",
         e_20=115_000.0, g_20=42_000.0, densidade=8.73,
         fator_temp_r=0.40e-3, tau_adm_padrao=400.0, sigma_adm_padrao=600.0,
+        alpha_dilatacao=17.5e-6,
     ),
     "EN_12166_CUBE2": MaterialMola(
         nome="Cobre-Berílio CuBe2",
         norma="EN 12166",
         e_20=120_000.0, g_20=47_000.0, densidade=8.80,
         fator_temp_r=0.40e-3, tau_adm_padrao=520.0, sigma_adm_padrao=780.0,
+        alpha_dilatacao=17.5e-6,
     ),
 }
 
@@ -224,6 +305,14 @@ class MolaCompressaoInput:
     fator_seguranca: float = 1.0       # Ex.: 1.25 = 25% de margem sobre tau_adm
     classe_tol_fio: ClasseToleranciaFio = ClasseToleranciaFio.AUTO
     rm_mpa: Optional[float] = None      # Override de Rm mínimo [MPa]
+    dh_alojamento_mm: Optional[float] = None  # Diâmetro interno da bucha/furo (Dh) [mm]
+    dd_guia_mm: Optional[float] = None        # Diâmetro externo do mandril/pino (Dd) [mm]
+    # Física e verificações EN 13906-1:2013
+    forca_transversal_N: float = 0.0        # FQ perpendicular ao eixo [N] (§9.13)
+    velocidade_impacto_m_s: float = 0.0     # vSt [m/s] (§9.15)
+    shot_peened: bool = False               # Jateamento ISO 26910-1 (§10.3 / Fig. 19 vs. 20)
+    ambiente_corrosivo: bool = False        # Alerta §6.8.2 e §10.3
+    espectro_ciclos: Optional[list] = None  # Lista opcional de (tau_kU, tau_kO, n_ciclos) para Palmgren-Miner
 
 
 class CalculadoraMolaCompressao:
@@ -257,6 +346,18 @@ class CalculadoraMolaCompressao:
         comp_mm = math.pi * self.inp.D * nt
         volume_dm3 = (area_mm2 * comp_mm) / 1e6
         return volume_dm3 * self.inp.material.densidade
+
+    def modulos_efetivos(self) -> tuple[float, float]:
+        """Retorna (G, E) em MPa na temperatura de operação, com ajuste por Rm em EN 10270-3."""
+        G = self.inp.material.shear_modulus(self.inp.temp_c)
+        E = self.inp.material.young_modulus(self.inp.temp_c)
+        rm_val = self.inp.rm_mpa if self.inp.rm_mpa is not None else self.inp.material.rm_min_mpa
+        if rm_val is not None and "10270-3" in self.inp.material.norma:
+            fator = max(-1.0, min(1.0, (1800.0 - rm_val) / 500.0))
+            if fator > 0:
+                E -= 6000.0 * fator
+                G -= 2000.0 * fator
+        return G, E
 
     def info_tolerancia_fio(self) -> Dict[str, object]:
         tol_fio = tolerancia_fio_en10218_2(self.inp.d, self.inp.classe_tol_fio)
@@ -339,11 +440,13 @@ class CalculadoraMolaCompressao:
         a_F1 = (aF * kf + 1.5 * F1 / 100.0) * Q if F1 > 0 else 0.0
         a_F2 = (aF * kf + 1.5 * F2 / 100.0) * Q if F2 > 0 else 0.0
         a_Fn = (aF * kf + 1.5 * Fn / 100.0) * Q if Fn > 0 else 0.0
+        a_d = tolerancia_diametro_ad_en15800(D, w, self.inp.grau_din2095.value)
 
         return {
             "Q": Q,
             "k_f": round(kf, 4),
             "a_F": round(aF, 4),
+            "A_D_mm": a_d,
             "A_L0_mm": round(a_L0, 3),
             "A_F1_N": round(a_F1, 2),
             "A_F2_N": round(a_F2, 2),
@@ -358,26 +461,104 @@ class CalculadoraMolaCompressao:
         rho = self.inp.material.densidade
         return (3560.0 * d / (n * D ** 2)) * math.sqrt(G / rho)
 
-    def estimar_relaxacao_48h_pct(self, tau_mpa: float, temp_c: Optional[float] = None) -> Dict[str, object]:
+    def calcular_carga_transversal(
+        self,
+        F_axial: float,
+        L_atual: float,
+        R: float,
+        G: float,
+        E: float,
+        FQ: Optional[float] = None,
+    ) -> Optional[Dict[str, object]]:
         """
-        Estimativa interpolada da perda de força por relaxação após 48 h [%]
-        baseada nas curvas de referência da EN 13906-1 Anexo A (ex.: Fig. A.2,
-        EN 10270-2 VDC/FDC não jateado). Valores fora de 20–80 °C ou 1–6 mm
-        são aproximações indicativas e devem ser confirmados com o fornecedor.
+        Carga transversal simultânea à axial — EN 13906-1:2013 §9.13, Eqs. (21)–(28).
+        Retorna RQ, sQ, η, τmax, τkmax e verificação de apoio sem descolamento.
+        """
+        fq = self.inp.forca_transversal_N if FQ is None else FQ
+        if fq <= 0.0 or R <= 0.0:
+            return None
+
+        d, D, L0 = self.inp.d, self.inp.D, self.inp.L0
+        k = self.fator_bergstrasser(D / d)
+        lam = L0 / D                       # Eq. (24): esbeltez
+        xi = (L0 - L_atual) / L0           # deflexão relativa s / L0
+
+        if xi <= 1e-6 or xi >= 0.999:
+            return None
+
+        r_ge = G / E
+        termo_a = 0.5 + r_ge
+        termo_b = r_ge + (1.0 - xi) / xi
+        arg_tan = lam * xi * math.sqrt(termo_a * termo_b)
+
+        # Eq. (23): razão de rigidez η = RQ / R
+        denom = xi - 1.0 + (1.0 / (lam * math.sqrt(termo_a))) * math.sqrt(termo_b) * math.tan(arg_tan)
+        if abs(denom) < 1e-9:
+            eta = float("inf")
+        else:
+            eta = xi / denom
+
+        RQ = eta * R                       # Eq. (21)
+        sQ = fq / RQ if RQ > 0 else 0.0    # Eq. (22)
+
+        # Eq. (26) e (27): tensão máxima combinada (axial + transversal)
+        tau_max = (8.0 / (math.pi * d ** 3)) * (F_axial * (D + sQ) + fq * (L_atual - d))
+        tau_k_max = k * tau_max
+
+        # Eq. (28): condição para extremidades permanecerem apoiadas
+        fq_lim_apoio = F_axial * ((D - sQ) / L_atual) if L_atual > 0 else 0.0
+        sem_descolamento = fq <= fq_lim_apoio
+
+        return {
+            "FQ_N": round(fq, 2),
+            "eta": round(eta, 4),
+            "RQ_N_mm": round(RQ, 3),
+            "sQ_mm": round(sQ, 3),
+            "tau_max_MPa": round(tau_max, 2),
+            "tau_k_max_MPa": round(tau_k_max, 2),
+            "FQ_lim_apoio_N": round(fq_lim_apoio, 2),
+            "apoio_ok": sem_descolamento,
+        }
+
+    def tensao_impacto_mpa(self, G: float, v_st: Optional[float] = None) -> float:
+        """Tensão de impacto τSt [MPa] — EN 13906-1:2013 §9.15 Eq. (30)."""
+        v = (self.inp.velocidade_impacto_m_s or self.inp.velocidade_impacto) if v_st is None else v_st
+        if v <= 0.0:
+            return 0.0
+        return v * math.sqrt(2.0e-3 * self.inp.material.densidade * G)
+
+    def viabilidade_shot_peening(self) -> Dict[str, object]:
+        """Critério de viabilidade de jateamento — EN 13906-1:2013 §10.3 (ISO 26910-1)."""
+        d = self.inp.d
+        w = self.inp.D / d
+        n = self.inp.n
+        a0 = (self.inp.L0 - self.comprimento_solido()) / n if n > 0 else 0.0
+        viavel = (d > 1.0) and (w < 15.0) and (a0 > d)
+        return {
+            "viavel": viavel,
+            "d_ok": d > 1.0,
+            "w_ok": w < 15.0,
+            "a0_mm": round(a0, 2),
+            "a0_ok": a0 > d,
+        }
+
+    def estimar_relaxacao_48h_pct(
+        self,
+        tau_mpa: float,
+        temp_c: Optional[float] = None,
+    ) -> Dict[str, object]:
+        """
+        Estimativa de perda de força por relaxação após 48 h [%] segundo as curvas
+        da EN 13906-1:2013:
+        - A quente (EN 10089): Fig. 9 (20 °C e 80 °C)
+        - CrV (EN 10270-2, d ≈ 3 mm): Fig. A.4 (20–200 °C)
+        - VDC/FDC (EN 10270-2, d = 1–6 mm): Fig. A.2 (20–80 °C)
         """
         T = self.inp.temp_c if temp_c is None else temp_c
         d = self.inp.d
+        nome = self.inp.material.nome.upper()
 
-        base = {
-            (1.0, 20.0): [(400, 0.5), (600, 1.4), (750, 2.6), (850, 4.0)],
-            (1.0, 40.0): [(400, 1.1), (600, 2.7), (750, 5.2), (850, 8.0)],
-            (1.0, 80.0): [(400, 1.8), (600, 4.3), (750, 8.0), (850, 12.0)],
-            (6.0, 20.0): [(350, 0.5), (500, 1.2), (650, 2.5), (750, 4.0)],
-            (6.0, 40.0): [(350, 1.6), (500, 3.0), (650, 5.3), (750, 8.0)],
-            (6.0, 80.0): [(350, 2.9), (500, 5.2), (650, 8.6), (750, 12.0)],
-        }
-
-        def interp_curva(pts, x):
+        def interp(pts, x):
             if x <= pts[0][0]:
                 return max(0.0, pts[0][1] * (x / pts[0][0]))
             if x >= pts[-1][0]:
@@ -389,24 +570,100 @@ class CalculadoraMolaCompressao:
                     return y0 + (y1 - y0) * (x - x0) / (x1 - x0)
             return 0.0
 
-        def para_d_e_t(d_ref: float, t_val: float) -> float:
-            t_clamp = max(20.0, min(80.0, t_val))
-            if t_clamp <= 40.0:
-                f = (t_clamp - 20.0) / 20.0
-                return (1 - f) * interp_curva(base[(d_ref, 20.0)], tau_mpa) + f * interp_curva(base[(d_ref, 40.0)], tau_mpa)
-            f = (t_clamp - 40.0) / 40.0
-            return (1 - f) * interp_curva(base[(d_ref, 40.0)], tau_mpa) + f * interp_curva(base[(d_ref, 80.0)], tau_mpa)
+        def interp_T(tabela_T: Dict[float, list], t_val: float) -> float:
+            ts = sorted(tabela_T.keys())
+            t_c = max(ts[0], min(ts[-1], t_val))
+            for t0, t1 in zip(ts, ts[1:]):
+                if t0 <= t_c <= t1:
+                    f = (t_c - t0) / (t1 - t0)
+                    return (1.0 - f) * interp(tabela_T[t0], tau_mpa) + f * interp(tabela_T[t1], tau_mpa)
+            return interp(tabela_T[ts[-1]], tau_mpa)
 
-        d_clamp = max(1.0, min(6.0, d))
-        fd = (d_clamp - 1.0) / 5.0
-        pct = (1 - fd) * para_d_e_t(1.0, T) + fd * para_d_e_t(6.0, T)
+        if self.inp.fabricacao == TipoFabricacao.QUENTE or "EN 10089" in self.inp.material.norma:
+            curvas_q = {
+                20.0: [(450, 1.0), (600, 2.5), (700, 4.4), (800, 7.5)],
+                80.0: [(450, 3.2), (600, 5.8), (700, 8.6), (800, 12.4)],
+            }
+            pct = interp_T(curvas_q, T)
+            fonte = "EN 13906-1 Fig. 9 (EN 10089 a quente)"
+            fora = T > 80.0
+        elif "CRV" in nome or "51CRV4" in nome:
+            curvas_crv = {
+                20.0:  [(300, 0.3), (500, 1.0), (700, 2.2), (850, 3.5)],
+                80.0:  [(300, 0.5), (500, 1.8), (700, 4.5), (850, 7.3)],
+                120.0: [(300, 0.7), (500, 2.2), (700, 5.6), (850, 9.2)],
+                160.0: [(300, 1.0), (500, 2.9), (700, 7.0), (800, 11.0)],
+                200.0: [(300, 1.5), (500, 4.3), (650, 8.5), (720, 11.5)],
+            }
+            pct = interp_T(curvas_crv, T)
+            fonte = "EN 13906-1 Fig. A.4 (CrV, ref. d=3 mm)"
+            fora = T > 200.0
+        else:
+            c_1 = {
+                20.0: [(400, 0.5), (600, 1.4), (750, 2.6), (850, 4.0)],
+                40.0: [(400, 1.1), (600, 2.7), (750, 5.2), (850, 8.0)],
+                80.0: [(400, 1.8), (600, 4.3), (750, 8.0), (850, 12.0)],
+            }
+            c_6 = {
+                20.0: [(350, 0.5), (500, 1.2), (650, 2.5), (750, 4.0)],
+                40.0: [(350, 1.6), (500, 3.0), (650, 5.3), (750, 8.0)],
+                80.0: [(350, 2.9), (500, 5.2), (650, 8.6), (750, 12.0)],
+            }
+            fd = (max(1.0, min(6.0, d)) - 1.0) / 5.0
+            pct = (1.0 - fd) * interp_T(c_1, T) + fd * interp_T(c_6, T)
+            fonte = "EN 13906-1 Fig. A.2 (ref. EN 10270-2 VDC/FDC)"
+            fora = (T > 80.0) or (d < 1.0) or (d > 6.0)
 
-        fora_faixa = (T > 80.0) or (d > 6.0) or (d < 1.0)
         return {
             "relaxacao_48h_pct": round(pct, 2),
             "tau_MPa": round(tau_mpa, 2),
             "temperatura_C": round(T, 1),
-            "estimativa_fora_faixa": fora_faixa,
+            "fonte": fonte,
+            "estimativa_fora_faixa": fora,
+        }
+
+    def dano_palmgren_miner(self, espectro: Optional[list] = None) -> Optional[Dict[str, object]]:
+        """
+        Aproximação de dano acumulado (Palmgren-Miner) para espectro variável
+        de tensões — EN 13906-1:2013 §6.3.
+        Cada item de `espectro` deve ser (tau_kU_MPa, tau_kO_MPa, n_ciclos).
+        """
+        dados = self.inp.espectro_ciclos if espectro is None else espectro
+        if not dados:
+            return None
+
+        n_inf = 2.0e6 if self.inp.fabricacao == TipoFabricacao.QUENTE else 1.0e7
+        dano_total = 0.0
+        detalhes = []
+
+        for tau_u, tau_o, n_i in dados:
+            gm = self.envelope_goodman(tau_u, tau_o)
+            lim_o = gm["limite_tau_kO_MPa"]
+            amp_lim = max(lim_o - tau_u, 1.0)
+            amp_atu = max(tau_o - tau_u, 0.0)
+
+            if amp_atu <= amp_lim:
+                n_adm = float("inf")
+                d_i = 0.0
+            else:
+                m_sn = 9.0
+                n_adm = max(1.0, n_inf * (amp_lim / amp_atu) ** m_sn)
+                d_i = n_i / n_adm
+
+            dano_total += d_i
+            detalhes.append({
+                "tau_kU": tau_u,
+                "tau_kO": tau_o,
+                "n_ciclos": n_i,
+                "N_estimado": round(n_adm, 0) if math.isfinite(n_adm) else "∞",
+                "dano_parcial": round(d_i, 4),
+            })
+
+        return {
+            "N_limite_infinito": int(n_inf),
+            "dano_total_D": round(dano_total, 4),
+            "aprovado": dano_total < 1.0,
+            "blocos": detalhes,
         }
 
     def envelope_goodman(self, tau_k1: float, tau_k2: float) -> Dict[str, object]:
@@ -415,14 +672,24 @@ class CalculadoraMolaCompressao:
         baseado nas curvas típicas da EN 13906-1:2013 Figs. 17–22.
         """
         d = self.inp.d
-        if d <= 2.0:
-            tau_kO_0, tau_kO_max = 520.0, 900.0
-        elif d <= 5.0:
-            tau_kO_0, tau_kO_max = 460.0, 820.0
-        elif d <= 8.0:
-            tau_kO_0, tau_kO_max = 410.0, 740.0
+        if self.inp.shot_peened:
+            if d <= 2.0:
+                tau_kO_0, tau_kO_max = 580.0, 840.0
+            elif d <= 5.0:
+                tau_kO_0, tau_kO_max = 520.0, 720.0
+            elif d <= 7.0:
+                tau_kO_0, tau_kO_max = 490.0, 660.0
+            else:
+                tau_kO_0, tau_kO_max = 440.0, 620.0
         else:
-            tau_kO_0, tau_kO_max = 370.0, 680.0
+            if d <= 2.0:
+                tau_kO_0, tau_kO_max = 490.0, 840.0
+            elif d <= 5.0:
+                tau_kO_0, tau_kO_max = 430.0, 720.0
+            elif d <= 7.0:
+                tau_kO_0, tau_kO_max = 390.0, 660.0
+            else:
+                tau_kO_0, tau_kO_max = 350.0, 620.0
 
         tau_kU_max = tau_kO_max
         tau_kU_joelho = (tau_kO_max - tau_kO_0) / 0.85
@@ -454,8 +721,7 @@ class CalculadoraMolaCompressao:
         De, Di, w = D + d, D - d, D / d
         nt = self.espiras_totais()
 
-        G = inp.material.shear_modulus(inp.temp_c)
-        E = inp.material.young_modulus(inp.temp_c)
+        G, E = self.modulos_efetivos()
         k_berg = self.fator_bergstrasser(w)
         k_wahl = self.fator_wahl(w)
 
@@ -483,10 +749,15 @@ class CalculadoraMolaCompressao:
         p1, p2, pn, pbl = ponto(inp.s1), ponto(inp.s2), ponto(sn), ponto(sc)
         sK = self.deflexao_flambagem(G, E)
         estavel = True if sK is None else (inp.s2 < sK)
-        tau_st = inp.velocidade_impacto * math.sqrt(2e-3 * inp.material.densidade * G)
+        tau_st = self.tensao_impacto_mpa(G)
         tol_fio = self.info_tolerancia_fio()
         rm_val = inp.rm_mpa if inp.rm_mpa is not None else inp.material.rm_min_mpa
-        tau_c_zul = (0.56 * rm_val) if rm_val is not None else None
+        if inp.fabricacao == TipoFabricacao.QUENTE:
+            tau_c_zul = tau_c_zul_quente_en10089(inp.d)
+            origem_tau_c = "EN 13906-1 Fig. 7 (a quente)"
+        else:
+            tau_c_zul = (0.56 * rm_val) if rm_val is not None else None
+            origem_tau_c = "0,56 · Rm (EN 13906-1 §10.1.1)"
 
         if inp.tau_adm is not None:
             tau_adm_base = inp.tau_adm
@@ -517,6 +788,82 @@ class CalculadoraMolaCompressao:
         if not estavel:
             alertas.append(f"Risco de flambagem: s2={inp.s2:.2f} mm >= sK={sK:.2f} mm.")
 
+        # Critério de retífica simultânea (EN 15800 §5.2 Eq. 1)
+        pressao_retifica = R / inp.d
+        retifica_status = "OK"
+        if inp.extremidade == TipoExtremidade.FECHADA_RETIFICADA:
+            if inp.d < 0.3:
+                retifica_status = "NÃO RECOMENDADA (d < 0,3 mm — EN 15800 §5.2)"
+                alertas.append("Fio < 0,3 mm: extremidades não devem ser retificadas (EN 15800 §5.2).")
+            elif 0.3 <= inp.d <= 5.0 and pressao_retifica < 0.03:
+                retifica_status = f"ALERTA (R/d = {pressao_retifica:.4f} < 0,03 N/mm²)"
+                alertas.append(
+                    f"Retífica plana crítica: R/d = {pressao_retifica:.4f} N/mm² < 0,03 N/mm² (EN 15800 §5.2)."
+                )
+            elif inp.d < 1.0 or w > 15.0:
+                retifica_status = "OPCIONAL (d < 1 mm ou w > 15: avaliar omissão por custo)"
+
+        # Dilatação térmica linear (referência 20 °C)
+        delta_T = inp.temp_c - 20.0
+        fator_dil = 1.0 + inp.material.alpha_dilatacao * delta_T
+        L0_quente = inp.L0 * fator_dil
+        De_quente = De * fator_dil
+        Di_quente = Di * fator_dil
+
+        # Verificação opcional de folga em alojamento (Dh) e guia (Dd)
+        if inp.dh_alojamento_mm is not None and (De_quente + delta_De) >= inp.dh_alojamento_mm:
+            alertas.append(
+                f"Risco de interferência no furo Dh ({inp.dh_alojamento_mm:.2f} mm): "
+                f"De a {inp.temp_c:.0f} °C + ΔDe = {De_quente + delta_De:.2f} mm."
+            )
+        if inp.dd_guia_mm is not None and Di_quente <= inp.dd_guia_mm:
+            alertas.append(
+                f"Risco de interferência no pino Dd ({inp.dd_guia_mm:.2f} mm): "
+                f"Di a {inp.temp_c:.0f} °C = {Di_quente:.2f} mm."
+            )
+
+        transv = self.calcular_carga_transversal(p2["F_N"], p2["L_mm"], R, G, E)
+        peening = self.viabilidade_shot_peening()
+        miner = self.dano_palmgren_miner()
+        n_lim_fadiga = 2.0e6 if inp.fabricacao == TipoFabricacao.QUENTE else 1.0e7
+
+        if transv is not None:
+            if not transv["apoio_ok"]:
+                alertas.append(
+                    f"Carga transversal FQ = {transv['FQ_N']:.1f} N excede limite de apoio "
+                    f"({transv['FQ_lim_apoio_N']:.1f} N) — EN 13906-1 Eq. (28)."
+                )
+            if transv["tau_max_MPa"] > tau_adm_efetivo:
+                alertas.append(
+                    f"Tensão combinada (axial + transversal) τmax = {transv['tau_max_MPa']:.1f} MPa "
+                    f"excede τ_adm efetivo ({tau_adm_efetivo:.1f} MPa)."
+                )
+
+        if tau_st > 0.0:
+            if (p2["tau_MPa"] + tau_st) > tau_adm_efetivo:
+                alertas.append(
+                    f"Tensão com impacto (τ2 + τSt = {p2['tau_MPa'] + tau_st:.1f} MPa) "
+                    f"excede τ_adm efetivo ({tau_adm_efetivo:.1f} MPa) — EN 13906-1 Eq. (30)."
+                )
+
+        if inp.ambiente_corrosivo:
+            alertas.append(
+                "Ambiente corrosivo: curvas de Goodman (Figs. 11–22) não se aplicam diretamente "
+                "sem proteção superficial ou liga resistente (EN 13906-1 §6.8.2 / §10.3)."
+            )
+
+        if inp.shot_peened and not peening["viavel"]:
+            alertas.append(
+                f"Jateamento (shot-peening) fora da faixa típica recomendada "
+                f"(d > 1 mm, w < 15 e a0 = {peening['a0_mm']:.2f} > d) — EN 13906-1 §10.3."
+            )
+
+        if miner is not None and not miner["aprovado"]:
+            alertas.append(
+                f"Dano acumulado Palmgren-Miner D = {miner['dano_total_D']:.3f} >= 1,0 "
+                "(risco de falha por fadiga de vida finita)."
+            )
+
         return {
             "tipo": "Compressão",
             "projeto": inp.nome_projeto,
@@ -544,6 +891,11 @@ class CalculadoraMolaCompressao:
                 "estavel": estavel,
             },
             "impacto_tau_St_MPa": round(tau_st, 2),
+            "tensao_impacto_MPa": round(tau_st, 2),
+            "carga_transversal": transv,
+            "shot_peening": peening,
+            "N_limite_vida_infinita": int(n_lim_fadiga),
+            "palmgren_miner": miner,
             "frequencia_natural_Hz": round(fe_hz, 2),
             "relaxacao_48h": relax,
             "goodman": goodman,
@@ -551,6 +903,18 @@ class CalculadoraMolaCompressao:
             "tolerancia_fio_EN10218_2": tol_fio,
             "rm_MPa": round(rm_val, 1) if rm_val is not None else None,
             "tau_c_zul_MPa": round(tau_c_zul, 2) if tau_c_zul is not None else None,
+            "origem_tau_c_zul": origem_tau_c,
+            "retifica_EN15800": {
+                "R_sobre_d_N_mm2": round(pressao_retifica, 4),
+                "status": retifica_status,
+            },
+            "dilatacao_termica": {
+                "alpha_1_C": inp.material.alpha_dilatacao,
+                "delta_T_C": round(delta_T, 1),
+                "L0_T_mm": round(L0_quente, 3),
+                "De_T_mm": round(De_quente, 3),
+                "Di_T_mm": round(Di_quente, 3),
+            },
             "tau_adm_MPa": round(tau_adm_base, 2),
             "fator_seguranca_alvo": round(fs, 2),
             "tau_adm_efetivo_MPa": round(tau_adm_efetivo, 2),

@@ -3,9 +3,11 @@
 ##
 REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
 
-- 2026-12-23 — Criação do README.md completo documentando normas, funcionalidades, estrutura dos módulos, instalação, execução (Streamlit/FastAPI/pytest) e endpoints — main — revisão do arquivo Markdown
+- 2026-12-23 — Implementação das verificações físicas EN 13906-1:2013 (carga transversal FQ/sQ/RQ, tensão de impacto τSt, dano acumulado Palmgren-Miner, curvas de relaxação por classe Fig. 9/A.2/A.4, shot-peening ISO 26910-1 e alerta de corrosão) em molas_engine.py, app_streamlit.py, molas_pdf.py e test_molas.py — main — py_compile + pytest -v (15 passed in 11.10s)
 
-- 2026-12-23 — Adição da otimização com bitolas comerciais (BITOLAS_COMERCIAIS_MM e otimizar_com_bitola_comercial com re-otimização de D, n e L0 e inicialização analítica SLSQP) em molas_otimizador.py, controles na aba 3 do app_streamlit.py e teste em test_molas.py — main — py_compile + pytest -v (13 passed in 6.57s)
+- 2026-12-23 — Implementação de tolerância de diâmetro A_D (EN 15800 Tabela 3), dilatação térmica linear com verificação de folgas Dh/Dd, critério de retífica R/d (EN 15800 §5.2), τc_zul a quente (EN 13906-1 Fig. 7) e ajuste E/G por Rm em EN 10270-3 em molas_engine.py, app_streamlit.py, molas_pdf.py e test_molas.py — main — py_compile + pytest -v (14 passed in 8.96s)
+
+- 2026-12-23 — Criação do README.md completo documentando normas, funcionalidades, estrutura dos módulos, instalação, execução (Streamlit/FastAPI/pytest) e endpoints — main — revisão do arquivo Markdown
 
 - 2026-12-23 — Adição da otimização com bitolas comerciais (BITOLAS_COMERCIAIS_MM e otimizar_com_bitola_comercial com re-otimização de D, n e L0 e inicialização analítica SLSQP) em molas_otimizador.py, controles na aba 3 do app_streamlit.py e teste em test_molas.py — main — py_compile + pytest -v (13 passed in 6.57s)
 

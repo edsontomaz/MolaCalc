@@ -257,3 +257,60 @@ def test_otimizador_bitola_comercial():
     assert res["geometria"]["d_mm"] == out["d_comercial_mm"]
     assert res["pontos"]["P2"]["F_N"] == pytest.approx(1000.0, rel=0.03)
     assert res["flambagem"]["estavel"] is True
+
+
+from molas_engine import tau_c_zul_quente_en10089, tolerancia_diametro_ad_en15800
+
+
+def test_ad_retifica_dilatacao_e_quente():
+    # EN 15800 Tabela 3: D=50 (40..50), w=10 (8..14), Grau 2 -> ±0,80 mm
+    assert tolerancia_diametro_ad_en15800(50.0, 10.0, 2) == 0.80
+    assert tolerancia_diametro_ad_en15800(250.0, 10.0, 2) is None
+
+    # EN 13906-1 Fig. 7 (a quente)
+    assert tau_c_zul_quente_en10089(20.0) == pytest.approx(835.0, abs=15.0)
+    assert tau_c_zul_quente_en10089(60.0) == pytest.approx(710.0, abs=15.0)
+
+    # Dilatação térmica em vapor (500 °C) e retífica R/d
+    inp = MolaCompressaoInput(
+        nome_projeto="Vapor 500C",
+        material=BANCO_MATERIAIS["NIMONIC_90"],
+        d=5.0, D=50.0, n=6.0, L0=100.0, s2=20.0,
+        temp_c=500.0,
+        dh_alojamento_mm=56.0,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+    assert res["dilatacao_termica"]["De_T_mm"] > res["geometria"]["De_mm"]
+    assert res["tolerancias_DIN2095"]["A_D_mm"] == 0.80
+    assert res["retifica_EN15800"]["R_sobre_d_N_mm2"] > 0.0
+
+
+def test_fisica_avancada_en13906_1():
+    inp = MolaCompressaoInput(
+        nome_projeto="Teste Física EN 13906-1",
+        material=BANCO_MATERIAIS["EN_10270_2_VD"],
+        d=4.0, D=32.0, n=6.0, L0=80.0, s1=10.0, s2=30.0,
+        temp_c=80.0,
+        forca_transversal_N=15.0,
+        velocidade_impacto_m_s=2.0,
+        shot_peened=True,
+        ambiente_corrosivo=False,
+        espectro_ciclos=[(150.0, 450.0, 5e5), (150.0, 750.0, 1e4)],
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+
+    # Carga transversal
+    assert res["carga_transversal"] is not None
+    assert res["carga_transversal"]["sQ_mm"] > 0.0
+    assert res["carga_transversal"]["tau_max_MPa"] > res["pontos"]["P2"]["tau_MPa"]
+
+    # Tensão de impacto Eq. (30)
+    assert res["tensao_impacto_MPa"] > 50.0
+
+    # Shot-peening e Goodman
+    assert res["shot_peening"]["viavel"] is True
+    assert res["N_limite_vida_infinita"] == 10_000_000
+
+    # Palmgren-Miner
+    assert res["palmgren_miner"] is not None
+    assert res["palmgren_miner"]["dano_total_D"] >= 0.0
