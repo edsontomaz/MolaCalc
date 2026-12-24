@@ -1,0 +1,155 @@
+import pytest
+
+from molas_engine import (
+    BANCO_MATERIAIS,
+    CalculadoraMolaCompressao,
+    CalculadoraMolaPrato,
+    CalculadoraMolaTorcao,
+    CalculadoraMolaTracao,
+    GrauQualidadeDIN2095,
+    MolaCompressaoInput,
+    MolaPratoInput,
+    MolaTorcaoInput,
+    MolaTracaoInput,
+    TipoExtremidade,
+    TipoFabricacao,
+)
+from molas_otimizador import otimizar_mola_compressao
+from molas_pdf import gerar_ficha_tecnica_pdf
+
+
+@pytest.mark.parametrize(
+    "temp_c, r_esperado, f2_esperado",
+    [
+        (20.0, 24.009, 1248.47),
+        (300.0, 21.972, 1142.54),
+        (500.0, 20.662, 1074.44),
+    ],
+)
+def test_weg_10013078446_vapor(temp_c: float, r_esperado: float, f2_esperado: float):
+    inp = MolaCompressaoInput(
+        nome_projeto=f"WEG 10013078446 ({int(temp_c)} °C)",
+        material=BANCO_MATERIAIS["NIMONIC_90"],
+        d=8.0,
+        D=57.0,
+        n=9.5,
+        nt=11.5,
+        L0=166.0,
+        s1=20.0,
+        s2=52.0,
+        temp_c=temp_c,
+        fabricacao=TipoFabricacao.FRIO,
+        extremidade=TipoExtremidade.FECHADA_RETIFICADA,
+        tau_adm=500.0,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+
+    assert res["constantes"]["R_N_mm"] == pytest.approx(r_esperado, abs=0.01)
+    assert res["pontos"]["P2"]["F_N"] == pytest.approx(f2_esperado, abs=0.1)
+    assert res["flambagem"]["estavel"] is True
+    assert res["alertas"] == []
+
+
+def test_tgm_br010101_oleo_80c():
+    inp = MolaCompressaoInput(
+        nome_projeto="TGM BR010101 (Óleo 80 °C)",
+        material=BANCO_MATERIAIS["EN_10270_1_SH"],
+        d=6.0,
+        D=69.5,
+        n=3.0,
+        nt=5.0,
+        L0=110.0,
+        s1=15.0,
+        s2=50.0,
+        temp_c=80.0,
+        fabricacao=TipoFabricacao.FRIO,
+        extremidade=TipoExtremidade.FECHADA_RETIFICADA,
+        grau_din2095=GrauQualidadeDIN2095.GRAU_2,
+        tau_adm=885.87,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+
+    assert res["constantes"]["R_N_mm"] == pytest.approx(12.913, abs=0.01)
+    assert res["pontos"]["P2"]["F_N"] == pytest.approx(645.66, abs=0.1)
+    assert res["pontos"]["P2"]["tau_MPa"] == pytest.approx(529.02, abs=0.1)
+    assert res["flambagem"]["estavel"] is True
+    assert res["alertas"] == []
+
+
+def test_src_molas_19161263_geometria():
+    inp = MolaCompressaoInput(
+        nome_projeto="SRC Molas 19161263",
+        material=BANCO_MATERIAIS["EN_10270_1_SH"],
+        d=1.50,
+        D=9.50,
+        n=11.50,
+        nt=13.00,
+        L0=60.00,
+        s1=10.0,
+        s2=25.0,
+        temp_c=20.0,
+    )
+    res = CalculadoraMolaCompressao(inp).calcular()
+
+    assert res["geometria"]["De_mm"] == pytest.approx(11.00, abs=0.01)
+    assert res["geometria"]["Di_mm"] == pytest.approx(8.00, abs=0.01)
+    assert res["geometria"]["w"] == pytest.approx(6.333, abs=0.01)
+    assert res["constantes"]["R_N_mm"] == pytest.approx(5.231, abs=0.03)
+
+
+def test_mola_tracao_torcao_prato():
+    mat = BANCO_MATERIAIS["EN_10270_2_VD"]
+
+    res_trac = CalculadoraMolaTracao(
+        MolaTracaoInput("Teste Tração", mat, d=4.0, D=32.0, n=10.0, L0=80.0, F0=50.0, s_trabalho=20.0, temp_c=80.0)
+    ).calcular()
+    assert res_trac["F_max_N"] > res_trac["F0_N"]
+    assert res_trac["tau_k_max_MPa"] > res_trac["tau_max_MPa"]
+
+    res_torc = CalculadoraMolaTorcao(
+        MolaTorcaoInput("Teste Torção", mat, d=3.0, D=24.0, n=6.0, angulo_graus=45.0, braco_mm=30.0, temp_c=20.0)
+    ).calcular()
+    assert res_torc["momento_Nmm"] > 0
+    assert res_torc["sigma_max_MPa"] > res_torc["sigma_nom_MPa"]
+
+    res_prato = CalculadoraMolaPrato(
+        MolaPratoInput("Teste Prato", mat, De=80.0, Di=40.5, t=4.0, h0=2.2, s=1.5, empilhamento_serie=2, empilhamento_paralelo=2)
+    ).calcular()
+    assert res_prato["F_conjunto_N"] == pytest.approx(2.0 * res_prato["F_prato_N"], abs=0.05)
+    assert res_prato["s_conjunto_mm"] == pytest.approx(3.0, abs=0.01)
+
+
+def test_otimizador_atinge_forca_alvo():
+    out = otimizar_mola_compressao(
+        material=BANCO_MATERIAIS["NIMONIC_90"],
+        temp_c=300.0,
+        F2_alvo=1000.0,
+        s2=40.0,
+        objetivo="massa",
+    )
+    res = out["resultado"]
+    assert res["pontos"]["P2"]["F_N"] == pytest.approx(1000.0, rel=0.03)
+    assert res["massa_kg"] > 0
+
+
+def test_geracao_pdf_bytes(tmp_path):
+    calc = CalculadoraMolaCompressao(
+        MolaCompressaoInput(
+            nome_projeto="WEG PDF Teste",
+            material=BANCO_MATERIAIS["NIMONIC_90"],
+            d=8.0,
+            D=57.0,
+            n=9.5,
+            nt=11.5,
+            L0=166.0,
+            s1=20.0,
+            s2=52.0,
+            temp_c=500.0,
+        )
+    )
+    caminho_pdf = tmp_path / "ficha_teste.pdf"
+    pdf_bytes = gerar_ficha_tecnica_pdf(calc, caminho_saida=str(caminho_pdf), cliente="WEG", codigo_desenho="10013078446")
+
+    assert pdf_bytes.startswith(b"%PDF")
+    assert caminho_pdf.exists()
+    assert caminho_pdf.stat().st_size > 10_000
