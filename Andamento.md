@@ -4,13 +4,16 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
 
 ---
 
-## Estado atual (2026-12-24)
+## Estado atual (2026-12-25)
 
-- **Arquitetura Unificada 100% Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (sem Nexus):**
-  - Configurado [.npmrc](file:///d:/VsCode/Molacalc/.npmrc) apontando exclusivamente para `https://registry.npmjs.org/` (zero dependência de `nexus3.weg.net`).
+- **Arquitetura Unificada 100% Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (branch `projeto-next`, sem Nexus):**
+  - Configurado [.npmrc](file:///d:/VsCode/Molacalc/.npmrc) apontando exclusivamente para `https://registry.npmjs.org/` (zero dependência de `nexus3.weg.net`) e atualizado [.gitignore](file:///d:/VsCode/Molacalc/.gitignore) incluindo `*.tsbuildinfo`.
   - Criados [package.json](file:///d:/VsCode/Molacalc/package.json), [tsconfig.json](file:///d:/VsCode/Molacalc/tsconfig.json), [next.config.mjs](file:///d:/VsCode/Molacalc/next.config.mjs) e [postcss.config.mjs](file:///d:/VsCode/Molacalc/postcss.config.mjs).
-  - Portado o motor completo para TypeScript em [materials.ts](file:///d:/VsCode/Molacalc/src/lib/springs/materials.ts), [engine.ts](file:///d:/VsCode/Molacalc/src/lib/springs/engine.ts), [optimizer.ts](file:///d:/VsCode/Molacalc/src/lib/springs/optimizer.ts) e testes em [springs.test.ts](file:///d:/VsCode/Molacalc/src/lib/springs/springs.test.ts) (`npm test`: 5/5 aprovados).
-  - Criados desenhos técnicos cotados em SVG nativo ([SpringDrawingSvg.tsx](file:///d:/VsCode/Molacalc/src/components/SpringDrawingSvg.tsx)), gráficos interativos Recharts ([SpringCharts.tsx](file:///d:/VsCode/Molacalc/src/components/SpringCharts.tsx)) e interface completa de 3 abas ([page.tsx](file:///d:/VsCode/Molacalc/src/app/page.tsx)) validada com `npm run build` (`Next.js 16.2.1 Turbopack`, `exit 0`).
+  - Motor completo em TypeScript em [materials.ts](file:///d:/VsCode/Molacalc/src/lib/springs/materials.ts), [engine.ts](file:///d:/VsCode/Molacalc/src/lib/springs/engine.ts), [optimizer.ts](file:///d:/VsCode/Molacalc/src/lib/springs/optimizer.ts) (otimizadores de **Compressão**, **Tração**, **Torção** e **Mola Prato DIN 2093**) e testes em [springs.test.ts](file:///d:/VsCode/Molacalc/src/lib/springs/springs.test.ts) (`npm test`: 5/5 aprovados).
+  - Desenhos técnicos cotados em SVG nativo ([SpringDrawingSvg.tsx](file:///d:/VsCode/Molacalc/src/components/SpringDrawingSvg.tsx)): **Compressão** (DIN 2095 Fig. 1/2 com cotas `s1`/`s2`), **Tração** (EN 13906-2), **Torção** (EN 13906-3) e **Mola Prato** (empilhamento dinâmico `<>` / `<<` / `<< >>` com download `.svg`).
+  - Gráficos interativos Recharts ([SpringCharts.tsx](file:///d:/VsCode/Molacalc/src/components/SpringCharts.tsx)): **Compressão** (`F × s`, `G(T)`, Goodman, relaxação 48 h), **Tração** (`F × s`), **Torção** (`M × α`) e **Mola Prato** (`F × s`).
+  - Interface padrão Turbimax-v4 ([page.tsx](file:///d:/VsCode/Molacalc/src/app/page.tsx)): topbar `#00579D`, sidebar retrátil com 5 itens individuais (**Compressão**, **Tração**, **Torção**, **Mola Prato** e **Otimização**), temas claro/escuro, layout padronizado de 2 colunas (`lg:col-span-4` entradas + `lg:col-span-8` resultados), sincronização bidirecional `L1`/`L2`/`s1`/`s2`/`h` em Compressão, seletor explícito de empilhamento + simulador automático `Série × Paralelo` (com botão Aplicar) em Mola Prato e otimizador multi-tipo na aba Otimização (`npx tsc --noEmit`: `exit 0`).
+  - Núcleo Python ([molas_otimizador.py](file:///d:/VsCode/Molacalc/molas_otimizador.py)): adicionados `CATALOGO_PRATOS_DIN2093`, `otimizar_mola_tracao`, `otimizar_mola_torcao` e `otimizar_mola_prato` preservando compatibilidade com `pytest -v` (16/16 aprovados).
 
 - **Concluído e validado localmente (núcleo Python de referência):**
   - Instalado **Python 3.12.8** (64-bit) com inclusão automática no `PATH` e dependências `numpy`, `scipy`, `matplotlib`, `plotly`, `streamlit`, `reportlab`, `fastapi`, `uvicorn` e `pytest`.

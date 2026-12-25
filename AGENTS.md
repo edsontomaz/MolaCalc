@@ -3,6 +3,18 @@
 ##
 REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
 
+- 2026-12-25 — Adaptação do Desenho Técnico SVG da Mola Prato (DiscSpringDrawingSvg) ao modo escuro (fundo transparente/slate-950 e contraste ajustado, preservando fundo branco apenas no download .svg) em src/components/SpringDrawingSvg.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-25 — Atualização de Andamento.md consolidando todas as entregas da branch projeto-next (desenhos SVG e gráficos Recharts dos 4 tipos, empilhamento dinâmico e simulador de Mola Prato, menu separado, layout de 2 colunas e otimizadores TS/Python para os 4 tipos) — projeto-next — revisão direta
+
+- 2026-12-25 — Adição de CATALOGO_PRATOS_DIN2093, otimizar_mola_tracao, otimizar_mola_torcao e otimizar_mola_prato em molas_otimizador.py preservando compatibilidade com otimizar_mola_compressao e otimizar_com_bitola_comercial — projeto-next — python molas_otimizador.py + pytest -v
+
+- 2026-12-25 — Adição dos otimizadores de Tração (EN 13906-2), Torção (EN 13906-3) e Mola Prato (catálogo DIN 2093 + ranking Série×Paralelo) em src/lib/springs/optimizer.ts e integração com seletor de tipo na aba Otimização em src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-25 — Padronização do layout de 2 colunas da Mola de Compressão (painel lateral de entradas lg:col-span-4 + área de resultados/status/KPIs/desenho/gráfico lg:col-span-8) nas abas Tração, Torção, Mola Prato e Otimização em src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-25 — Separação das opções Tração, Torção e Mola Prato em itens individuais no menu lateral (sidebar) e títulos dedicados em src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
 - 2026-12-24 — Limpeza de conteúdo acidental no .gitignore e inclusão de *.tsbuildinfo entre os artefatos ignorados — projeto-next — revisão do diff + git status
 
 - 2026-12-24 — Adição do seletor explícito de empilhamento (Único/Série/Paralelo/Misto), desenho vetorial SVG dinâmico da pilha real com download (.svg) e simulador automático de combinações Série × Paralelo (com botão Aplicar) para Mola Prato em src/components/SpringDrawingSvg.tsx e src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)

@@ -1,5 +1,11 @@
-import { BANCO_MATERIAIS, shearModulus } from "./materials";
-import { calcularCompressao, MolaCompressaoResult } from "./engine";
+import { BANCO_MATERIAIS, shearModulus, youngModulus } from "./materials";
+import {
+  calcularCompressao,
+  calcularPrato,
+  calcularTorcao,
+  calcularTracao,
+  MolaCompressaoResult,
+} from "./engine";
 
 export const BITOLAS_COMERCIAIS_MM = [
   0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.4, 1.5, 1.6, 1.8, 2.0, 2.2, 2.5, 2.8, 3.0, 3.2, 3.5, 3.6,
@@ -88,5 +94,280 @@ export function otimizarMolaCompressaoTS(params: {
     sucesso: true,
     d_comercial_mm: melhor.geometria.d_mm,
     resultado: melhor,
+  };
+}
+
+function massaEspiralAprox(d: number, D: number, nTotal: number, densidadeKgDm3: number): number {
+  const volMm3 = Math.PI * D * nTotal * (Math.PI * (d ** 2) / 4.0);
+  return Math.round(volMm3 * (densidadeKgDm3 * 1e-6) * 10000) / 10000;
+}
+
+// =============================================================================
+// 1. OTIMIZAÇÃO — MOLA DE TRAÇÃO (EN 13906-2)
+// =============================================================================
+export interface OtimizacaoTracaoOutput {
+  sucesso: boolean;
+  d_mm: number;
+  D_mm: number;
+  n: number;
+  L0_mm: number;
+  massa_kg: number;
+  resultado: ReturnType<typeof calcularTracao>;
+}
+
+export function otimizarMolaTracaoTS(params: {
+  materialChave: string;
+  tempC: number;
+  FmaxAlvoN: number;
+  sTrabalhoMm: number;
+  F0N: number;
+  objetivo: "massa" | "tensao";
+  fatorSeguranca: number;
+  usarBitolaComercial: boolean;
+}): OtimizacaoTracaoOutput | null {
+  const mat = BANCO_MATERIAIS[params.materialChave] ?? BANCO_MATERIAIS.EN_10270_2_VD;
+  const G = shearModulus(mat, params.tempC);
+  const tauLim = mat.tauAdmPadrao / Math.max(params.fatorSeguranca, 1.0);
+  const RAlvo = (params.FmaxAlvoN - params.F0N) / Math.max(params.sTrabalhoMm, 1e-6);
+  if (RAlvo <= 0) return null;
+
+  const dList = params.usarBitolaComercial
+    ? BITOLAS_COMERCIAIS_MM
+    : Array.from({ length: 156 }, (_, i) => 0.5 + i * 0.1);
+
+  let melhor: OtimizacaoTracaoOutput | null = null;
+  let melhorScore = Number.POSITIVE_INFINITY;
+
+  for (const d of dList) {
+    for (let w = 4.2; w <= 19.5; w += 0.3) {
+      const D = Math.round(d * w * 100) / 100;
+      if (D < 6 || D > 160) continue;
+      const n = (G * d ** 4) / (8 * D ** 3 * RAlvo);
+      if (n < 3 || n > 40) continue;
+
+      const nRound = Math.round(n * 100) / 100;
+      const L0 = Math.round(((nRound + 1) * d + 2 * D) * 10) / 10;
+      const res = calcularTracao({
+        nomeProjeto: `Otimizada Tração (d=${d} mm)`,
+        materialChave: params.materialChave,
+        d,
+        D,
+        n: nRound,
+        L0,
+        F0: params.F0N,
+        sTrabalho: params.sTrabalhoMm,
+        tempC: params.tempC,
+      });
+
+      if (res.tau_k_max_MPa > tauLim) continue;
+      const massa = massaEspiralAprox(d, D, nRound + 2, mat.densidade);
+      const metrica = params.objetivo === "massa" ? massa : Math.max(res.tau_k_max_MPa, res.sigma_gancho_MPa);
+      if (metrica < melhorScore) {
+        melhorScore = metrica;
+        melhor = {
+          sucesso: true,
+          d_mm: d,
+          D_mm: D,
+          n: nRound,
+          L0_mm: L0,
+          massa_kg: massa,
+          resultado: res,
+        };
+      }
+    }
+  }
+  return melhor;
+}
+
+// =============================================================================
+// 2. OTIMIZAÇÃO — MOLA DE TORÇÃO (EN 13906-3)
+// =============================================================================
+export interface OtimizacaoTorcaoOutput {
+  sucesso: boolean;
+  d_mm: number;
+  D_mm: number;
+  n: number;
+  massa_kg: number;
+  resultado: ReturnType<typeof calcularTorcao>;
+}
+
+export function otimizarMolaTorcaoTS(params: {
+  materialChave: string;
+  tempC: number;
+  momentoAlvoNmm: number;
+  anguloGraus: number;
+  bracoMm: number;
+  objetivo: "massa" | "tensao";
+  fatorSeguranca: number;
+  usarBitolaComercial: boolean;
+}): OtimizacaoTorcaoOutput | null {
+  const mat = BANCO_MATERIAIS[params.materialChave] ?? BANCO_MATERIAIS.EN_10270_2_VD;
+  const E = youngModulus(mat, params.tempC);
+  const sigmaLim = mat.sigmaAdmPadrao / Math.max(params.fatorSeguranca, 1.0);
+  const angRad = (Math.max(params.anguloGraus, 1e-3) * Math.PI) / 180;
+  const RradAlvo = params.momentoAlvoNmm / angRad;
+  if (RradAlvo <= 0) return null;
+
+  const dList = params.usarBitolaComercial
+    ? BITOLAS_COMERCIAIS_MM
+    : Array.from({ length: 156 }, (_, i) => 0.5 + i * 0.1);
+
+  let melhor: OtimizacaoTorcaoOutput | null = null;
+  let melhorScore = Number.POSITIVE_INFINITY;
+
+  for (const d of dList) {
+    for (let w = 4.2; w <= 19.5; w += 0.3) {
+      const D = Math.round(d * w * 100) / 100;
+      if (D < 6 || D > 160) continue;
+      const n = (E * d ** 4) / (64 * D * RradAlvo);
+      if (n < 2 || n > 40) continue;
+
+      const nRound = Math.round(n * 100) / 100;
+      const res = calcularTorcao({
+        nomeProjeto: `Otimizada Torção (d=${d} mm)`,
+        materialChave: params.materialChave,
+        d,
+        D,
+        n: nRound,
+        anguloGraus: params.anguloGraus,
+        bracoMm: params.bracoMm,
+        tempC: params.tempC,
+      });
+
+      if (res.sigma_max_MPa > sigmaLim) continue;
+      const massa = massaEspiralAprox(d, D, nRound, mat.densidade);
+      const metrica = params.objetivo === "massa" ? massa : res.sigma_max_MPa;
+      if (metrica < melhorScore) {
+        melhorScore = metrica;
+        melhor = {
+          sucesso: true,
+          d_mm: d,
+          D_mm: D,
+          n: nRound,
+          massa_kg: massa,
+          resultado: res,
+        };
+      }
+    }
+  }
+  return melhor;
+}
+
+// =============================================================================
+// 3. OTIMIZAÇÃO — MOLA PRATO (DIN 2092 / 2093) — Busca discreta em catálogo
+// =============================================================================
+export const CATALOGO_PRATOS_DIN2093: Array<[number, number, number, number]> = [
+  [20.0, 10.2, 1.0, 0.55],
+  [25.0, 12.2, 1.5, 0.55],
+  [31.5, 16.3, 1.75, 0.7],
+  [40.0, 20.4, 2.0, 0.9],
+  [50.0, 25.4, 2.5, 1.25],
+  [63.0, 31.0, 3.0, 1.8],
+  [80.0, 40.5, 3.0, 2.2],
+  [80.0, 40.5, 4.0, 2.2],
+  [100.0, 51.0, 4.0, 2.8],
+  [100.0, 51.0, 5.0, 2.8],
+];
+
+export interface CandidatoPrato {
+  De_mm: number;
+  Di_mm: number;
+  t_mm: number;
+  h0_mm: number;
+  nS: number;
+  nP: number;
+  arranjo: string;
+  total_pratos: number;
+  s_prato_mm: number;
+  F_conjunto_N: number;
+  erro_forca_pct: number;
+  sigma_pico_MPa: number;
+  L0_pilha_mm: number;
+  resultado: ReturnType<typeof calcularPrato>;
+}
+
+export interface OtimizacaoPratoOutput {
+  sucesso: boolean;
+  mensagem: string;
+  melhor: CandidatoPrato | null;
+  ranking: CandidatoPrato[];
+}
+
+export function otimizarMolaPratoTS(params: {
+  materialChave: string;
+  tempC: number;
+  FAlvoN: number;
+  sTotalAlvoMm: number;
+  maxSerie?: number;
+  maxParalelo?: number;
+  DeMaxMm?: number | null;
+  toleranciaForcaPct?: number;
+}): OtimizacaoPratoOutput {
+  const maxS = params.maxSerie ?? 8;
+  const maxP = params.maxParalelo ?? 4;
+  const tolPct = params.toleranciaForcaPct ?? 15.0;
+  const candidatos: CandidatoPrato[] = [];
+
+  for (const [De, Di, t, h0] of CATALOGO_PRATOS_DIN2093) {
+    if (params.DeMaxMm && params.DeMaxMm > 0 && De > params.DeMaxMm) continue;
+
+    for (let nS = 1; nS <= maxS; nS++) {
+      const sPrato = params.sTotalAlvoMm / nS;
+      if (sPrato > 0.95 * h0) continue;
+
+      for (let nP = 1; nP <= maxP; nP++) {
+        const res = calcularPrato({
+          nomeProjeto: `DIN 2093 ${De}×${Di}×${t} (${nS}S×${nP}P)`,
+          materialChave: params.materialChave,
+          De,
+          Di,
+          t,
+          h0,
+          s: sPrato,
+          serieEmp: nS,
+          paraleloEmp: nP,
+          tempC: params.tempC,
+          serieNorma: h0 / t <= 0.5 ? "A" : h0 / t <= 1.0 ? "B" : "C",
+        });
+
+        const okTensao = !res.alertas.some((a) => a.includes("σ_adm") || a.includes("sigma_adm"));
+        if (!okTensao) continue;
+
+        const erroPct = (Math.abs(res.F_conjunto_N - params.FAlvoN) / Math.max(params.FAlvoN, 1e-6)) * 100;
+        const sigmaPico = Math.max(Math.abs(res.sigma_superior_MPa), Math.abs(res.sigma_inferior_MPa));
+
+        candidatos.push({
+          De_mm: De,
+          Di_mm: Di,
+          t_mm: t,
+          h0_mm: h0,
+          nS,
+          nP,
+          arranjo: `${nS}S × ${nP}P`,
+          total_pratos: nS * nP,
+          s_prato_mm: Math.round(sPrato * 1000) / 1000,
+          F_conjunto_N: res.F_conjunto_N,
+          erro_forca_pct: Math.round(erroPct * 100) / 100,
+          sigma_pico_MPa: Math.round(sigmaPico * 10) / 10,
+          L0_pilha_mm: Math.round(nS * (h0 + nP * t) * 100) / 100,
+          resultado: res,
+        });
+      }
+    }
+  }
+
+  const aprovados = candidatos.filter((c) => c.erro_forca_pct <= tolPct);
+  const ranking = (aprovados.length > 0 ? aprovados : candidatos).sort(
+    (a, b) => a.erro_forca_pct - b.erro_forca_pct || a.total_pratos - b.total_pratos || a.sigma_pico_MPa - b.sigma_pico_MPa
+  );
+
+  return {
+    sucesso: aprovados.length > 0,
+    melhor: ranking[0] ?? null,
+    ranking: ranking.slice(0, 10),
+    mensagem:
+      aprovados.length > 0
+        ? `${aprovados.length} combinações dentro de ±${tolPct}% da força alvo.`
+        : "Nenhuma combinação dentro da tolerância de força; exibindo as mais próximas sem exceder σ_adm.",
   };
 }

@@ -1,14 +1,21 @@
 from __future__ import annotations
 
 import math
-from typing import Dict, Literal
+from typing import Dict, List, Literal, Optional, Tuple
 from scipy.optimize import minimize
 
 from molas_engine import (
+    BANCO_MATERIAIS,
     CalculadoraMolaCompressao,
+    CalculadoraMolaPrato,
+    CalculadoraMolaTorcao,
+    CalculadoraMolaTracao,
     CondicaoAssentamento,
     MaterialMola,
     MolaCompressaoInput,
+    MolaPratoInput,
+    MolaTorcaoInput,
+    MolaTracaoInput,
     TipoExtremidade,
     TipoFabricacao,
 )
@@ -306,3 +313,275 @@ def otimizar_com_bitola_comercial(
             }
 
     return melhor
+
+
+# Catálogo ilustrativo de pratos DIN 2093: (De, Di, t, h0) [mm]
+CATALOGO_PRATOS_DIN2093: List[Tuple[float, float, float, float]] = [
+    (20.0, 10.2, 1.0, 0.55),
+    (25.0, 12.2, 1.5, 0.55),
+    (31.5, 16.3, 1.75, 0.70),
+    (40.0, 20.4, 2.0, 0.90),
+    (50.0, 25.4, 2.5, 1.25),
+    (63.0, 31.0, 3.0, 1.80),
+    (80.0, 40.5, 3.0, 2.20),
+    (80.0, 40.5, 4.0, 2.20),
+    (100.0, 51.0, 4.0, 2.80),
+    (100.0, 51.0, 5.0, 2.80),
+]
+
+
+def _massa_espiral_aprox(d: float, D: float, n_total: float, densidade_kg_dm3: float) -> float:
+    """Massa aproximada do corpo helicoidal [kg] para d, D [mm] e densidade [kg/dm³]."""
+    volume_mm3 = (math.pi * D * n_total) * (math.pi * (d ** 2) / 4.0)
+    return volume_mm3 * (densidade_kg_dm3 * 1e-6)
+
+
+# =============================================================================
+# 2. OTIMIZAÇÃO — MOLA DE TRAÇÃO (EN 13906-2)
+# =============================================================================
+def otimizar_mola_tracao(
+    material: MaterialMola,
+    F_max_alvo_N: float,
+    s_trabalho_mm: float,
+    F0_N: float = 0.0,
+    temp_c: float = 20.0,
+    fs: float = 1.25,
+    objetivo: str = "massa",  # "massa" ou "tensao"
+    d_bounds: Tuple[float, float] = (0.5, 16.0),
+    D_bounds: Tuple[float, float] = (6.0, 160.0),
+    n_bounds: Tuple[float, float] = (3.0, 40.0),
+    tau_adm_override: Optional[float] = None,
+) -> Dict[str, object]:
+    """Busca (d, D, n) ótimos para atingir F_max_alvo_N em s_trabalho_mm."""
+    tau_adm_lim = (tau_adm_override or material.tau_adm_padrao) / max(fs, 1.0)
+    G = material.shear_modulus(temp_c)
+    R_alvo = (F_max_alvo_N - F0_N) / max(s_trabalho_mm, 1e-6)
+
+    def _montar_calc(x) -> CalculadoraMolaTracao:
+        d, D, n = float(x[0]), float(x[1]), float(x[2])
+        L0_aprox = (n + 1.0) * d + 2.0 * D
+        inp = MolaTracaoInput(
+            nome_projeto="Otimização Tração",
+            material=material,
+            d=d,
+            D=D,
+            n=n,
+            L0=L0_aprox,
+            F0=F0_N,
+            s_trabalho=s_trabalho_mm,
+            temp_c=temp_c,
+        )
+        return CalculadoraMolaTracao(inp)
+
+    def _objetivo(x) -> float:
+        d, D, n = float(x[0]), float(x[1]), float(x[2])
+        if objetivo == "tensao":
+            r = _montar_calc(x).calcular()
+            return max(float(r["tau_k_max_MPa"]), float(r["sigma_gancho_MPa"]))
+        return _massa_espiral_aprox(d, D, n + 2.0, material.densidade)
+
+    d0 = max(d_bounds[0], min(d_bounds[1], ((8.0 * 8.0 * F_max_alvo_N) / (math.pi * tau_adm_lim)) ** 0.5))
+    D0 = max(D_bounds[0], min(D_bounds[1], 8.0 * d0))
+    n0 = max(n_bounds[0], min(n_bounds[1], (G * (d0 ** 4)) / (8.0 * (D0 ** 3) * max(R_alvo, 1e-3))))
+
+    restricoes = [
+        {"type": "ineq", "fun": lambda x: float(_montar_calc(x).calcular()["F_max_N"]) - 0.99 * F_max_alvo_N},
+        {"type": "ineq", "fun": lambda x: 1.01 * F_max_alvo_N - float(_montar_calc(x).calcular()["F_max_N"])},
+        {"type": "ineq", "fun": lambda x: (x[1] / x[0]) - 4.0},
+        {"type": "ineq", "fun": lambda x: 20.0 - (x[1] / x[0])},
+        {"type": "ineq", "fun": lambda x: tau_adm_lim - float(_montar_calc(x).calcular()["tau_k_max_MPa"])},
+    ]
+
+    sol = minimize(
+        _objetivo,
+        x0=[d0, D0, n0],
+        method="SLSQP",
+        bounds=[d_bounds, D_bounds, n_bounds],
+        constraints=restricoes,
+        options={"maxiter": 300, "ftol": 1e-6},
+    )
+
+    calc_final = _montar_calc(sol.x)
+    res_final = calc_final.calcular()
+    return {
+        "sucesso": bool(sol.success),
+        "mensagem": sol.message,
+        "calc": calc_final,
+        "resultado": res_final,
+        "massa_kg": round(_massa_espiral_aprox(sol.x[0], sol.x[1], sol.x[2] + 2.0, material.densidade), 4),
+    }
+
+
+# =============================================================================
+# 3. OTIMIZAÇÃO — MOLA DE TORÇÃO (EN 13906-3)
+# =============================================================================
+def otimizar_mola_torcao(
+    material: MaterialMola,
+    momento_alvo_Nmm: float,
+    angulo_graus: float,
+    braco_mm: float = 30.0,
+    temp_c: float = 20.0,
+    fs: float = 1.25,
+    objetivo: str = "massa",  # "massa" ou "tensao"
+    d_bounds: Tuple[float, float] = (0.5, 16.0),
+    D_bounds: Tuple[float, float] = (6.0, 160.0),
+    n_bounds: Tuple[float, float] = (2.0, 40.0),
+    sigma_adm_override: Optional[float] = None,
+) -> Dict[str, object]:
+    """Busca (d, D, n) ótimos para atingir momento_alvo_Nmm em angulo_graus."""
+    sigma_base = sigma_adm_override if sigma_adm_override is not None else (material.tau_adm_padrao * 1.4)
+    sigma_adm_lim = sigma_base / max(fs, 1.0)
+    E = material.e_20 * (material.shear_modulus(temp_c) / material.g_20)
+    R_alvo = momento_alvo_Nmm / max(angulo_graus, 1e-6)
+
+    def _montar_calc(x) -> CalculadoraMolaTorcao:
+        d, D, n = float(x[0]), float(x[1]), float(x[2])
+        inp = MolaTorcaoInput(
+            nome_projeto="Otimização Torção",
+            material=material,
+            d=d,
+            D=D,
+            n=n,
+            angulo_graus=angulo_graus,
+            braco_mm=braco_mm,
+            temp_c=temp_c,
+        )
+        return CalculadoraMolaTorcao(inp)
+
+    def _objetivo(x) -> float:
+        d, D, n = float(x[0]), float(x[1]), float(x[2])
+        if objetivo == "tensao":
+            return float(_montar_calc(x).calcular()["sigma_max_MPa"])
+        return _massa_espiral_aprox(d, D, n, material.densidade)
+
+    d0 = max(d_bounds[0], min(d_bounds[1], ((32.0 * momento_alvo_Nmm) / (math.pi * sigma_adm_lim)) ** (1.0 / 3.0)))
+    D0 = max(D_bounds[0], min(D_bounds[1], 8.0 * d0))
+    n0 = max(n_bounds[0], min(n_bounds[1], (E * (d0 ** 4)) / (3670.0 * D0 * max(R_alvo, 1e-3))))
+
+    restricoes = [
+        {"type": "ineq", "fun": lambda x: float(_montar_calc(x).calcular()["momento_Nmm"]) - 0.99 * momento_alvo_Nmm},
+        {"type": "ineq", "fun": lambda x: 1.01 * momento_alvo_Nmm - float(_montar_calc(x).calcular()["momento_Nmm"])},
+        {"type": "ineq", "fun": lambda x: (x[1] / x[0]) - 4.0},
+        {"type": "ineq", "fun": lambda x: 20.0 - (x[1] / x[0])},
+        {"type": "ineq", "fun": lambda x: sigma_adm_lim - float(_montar_calc(x).calcular()["sigma_max_MPa"])},
+    ]
+
+    sol = minimize(
+        _objetivo,
+        x0=[d0, D0, n0],
+        method="SLSQP",
+        bounds=[d_bounds, D_bounds, n_bounds],
+        constraints=restricoes,
+        options={"maxiter": 300, "ftol": 1e-6},
+    )
+
+    calc_final = _montar_calc(sol.x)
+    res_final = calc_final.calcular()
+    return {
+        "sucesso": bool(sol.success),
+        "mensagem": sol.message,
+        "calc": calc_final,
+        "resultado": res_final,
+        "massa_kg": round(_massa_espiral_aprox(sol.x[0], sol.x[1], sol.x[2], material.densidade), 4),
+    }
+
+
+# =============================================================================
+# 4. OTIMIZAÇÃO — MOLA PRATO (DIN 2092 / 2093) — Busca discreta em catálogo
+# =============================================================================
+def otimizar_mola_prato(
+    material: MaterialMola,
+    F_alvo_N: float,
+    s_total_alvo_mm: float,
+    temp_c: float = 20.0,
+    max_serie: int = 8,
+    max_paralelo: int = 4,
+    De_max_mm: Optional[float] = None,
+    catalogo: Optional[List[Tuple[float, float, float, float]]] = None,
+    tolerancia_forca_pct: float = 15.0,
+) -> Dict[str, object]:
+    """Testa pratos comerciais DIN 2093 combinados com (Série × Paralelo)."""
+    lista_pratos = catalogo if catalogo is not None else CATALOGO_PRATOS_DIN2093
+    candidatos: List[Dict[str, object]] = []
+
+    for De, Di, t, h0 in lista_pratos:
+        if De_max_mm is not None and De > De_max_mm:
+            continue
+
+        for n_s in range(1, max_serie + 1):
+            s_prato = s_total_alvo_mm / n_s
+            if s_prato > 0.95 * h0:
+                continue
+
+            for n_p in range(1, max_paralelo + 1):
+                inp = MolaPratoInput(
+                    nome_projeto=f"DIN 2093 {De:g}×{Di:g}×{t:g} ({n_s}S×{n_p}P)",
+                    material=material,
+                    De=De,
+                    Di=Di,
+                    t=t,
+                    h0=h0,
+                    s=s_prato,
+                    empilhamento_serie=n_s,
+                    empilhamento_paralelo=n_p,
+                    temp_c=temp_c,
+                )
+                calc = CalculadoraMolaPrato(inp)
+                res = calc.calcular()
+
+                ok_tensao = not any("σ_adm" in a or "sigma_adm" in a for a in res.get("alertas", []))
+                if not ok_tensao:
+                    continue
+
+                F_conj = float(res["F_conjunto_N"])
+                erro_pct = abs(F_conj - F_alvo_N) / max(F_alvo_N, 1e-6) * 100.0
+                sigma_pico = max(abs(float(res["sigma_superior_MPa"])), abs(float(res["sigma_inferior_MPa"])))
+
+                candidatos.append({
+                    "De_mm": De,
+                    "Di_mm": Di,
+                    "t_mm": t,
+                    "h0_mm": h0,
+                    "arranjo": f"{n_s}S × {n_p}P",
+                    "total_pratos": n_s * n_p,
+                    "s_prato_mm": round(s_prato, 3),
+                    "F_conjunto_N": round(F_conj, 2),
+                    "erro_forca_pct": round(erro_pct, 2),
+                    "sigma_pico_MPa": round(sigma_pico, 1),
+                    "L0_pilha_mm": round(n_s * (h0 + n_p * t), 2),
+                    "calc": calc,
+                    "resultado": res,
+                })
+
+    aprovados = [c for c in candidatos if c["erro_forca_pct"] <= tolerancia_forca_pct]
+    ranking = sorted(
+        aprovados if aprovados else candidatos,
+        key=lambda c: (c["erro_forca_pct"], c["total_pratos"], c["sigma_pico_MPa"]),
+    )
+
+    return {
+        "sucesso": len(aprovados) > 0,
+        "melhor": ranking[0] if ranking else None,
+        "ranking": ranking[:10],
+        "mensagem": (
+            f"{len(aprovados)} combinações dentro de ±{tolerancia_forca_pct:.0f}% da força alvo."
+            if aprovados
+            else "Nenhuma combinação dentro da tolerância de força; exibindo as mais próximas sem exceder σ_adm."
+        ),
+    }
+
+
+if __name__ == "__main__":
+    print("=" * 72)
+    print("TESTES RÁPIDOS — TRAÇÃO, TORÇÃO E MOLA PRATO")
+    print("=" * 72)
+    mat_trac = BANCO_MATERIAIS["EN_10270_1_SH"]
+    out_trac = otimizar_mola_tracao(mat_trac, F_max_alvo_N=250.0, s_trabalho_mm=20.0, F0_N=20.0)
+    print(f"Tração: sucesso={out_trac['sucesso']} | massa={out_trac['massa_kg']} kg")
+
+    out_torc = otimizar_mola_torcao(mat_trac, momento_alvo_Nmm=1500.0, angulo_graus=90.0, braco_mm=30.0)
+    print(f"Torção: sucesso={out_torc['sucesso']} | massa={out_torc['massa_kg']} kg")
+
+    mat_prato = BANCO_MATERIAIS["EN_10270_2_VD"]
+    out_prato = otimizar_mola_prato(mat_prato, F_alvo_N=9000.0, s_total_alvo_mm=3.0, temp_c=60.0)
+    print(f"Prato: {out_prato['mensagem']}")

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, Menu, Moon, Printer, Sliders, Sparkles, Sun, Wrench } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Layers, Menu, Moon, MoveHorizontal, Printer, RotateCw, Sliders, Sparkles, Sun } from "lucide-react";
 import { BANCO_MATERIAIS } from "@/lib/springs/materials";
 import {
   calcularCompressao,
@@ -15,7 +15,16 @@ import {
   TipoExtremidade,
   TipoFabricacao,
 } from "@/lib/springs/engine";
-import { otimizarMolaCompressaoTS, OtimizacaoOutput } from "@/lib/springs/optimizer";
+import {
+  OtimizacaoOutput,
+  OtimizacaoPratoOutput,
+  OtimizacaoTorcaoOutput,
+  OtimizacaoTracaoOutput,
+  otimizarMolaCompressaoTS,
+  otimizarMolaPratoTS,
+  otimizarMolaTorcaoTS,
+  otimizarMolaTracaoTS,
+} from "@/lib/springs/optimizer";
 import {
   CompressionDrawingSvg,
   DiscSpringDrawingSvg,
@@ -25,7 +34,7 @@ import {
 } from "@/components/SpringDrawingSvg";
 import { CompressionCharts, DiscSpringChart, TensionChart, TorsionChart } from "@/components/SpringCharts";
 
-type AbaAtiva = "compressao" | "outros" | "otimizacao";
+type AbaAtiva = "compressao" | "tracao" | "torcao" | "prato" | "otimizacao";
 
 export default function HomePage() {
   const [aba, setAba] = useState<AbaAtiva>("compressao");
@@ -111,8 +120,7 @@ export default function HomePage() {
     ]
   );
 
-  // --- Estado Aba 2: Tração / Torção / Prato ---
-  const [tipoOutro, setTipoOutro] = useState<"tracao" | "torcao" | "prato">("tracao");
+  // --- Estado Abas Tração / Torção / Prato ---
   const [matOutro, setMatOutro] = useState("EN_10270_2_VD");
   const [tempOutro, setTempOutro] = useState(80);
   const [trD, setTrD] = useState(4.0);
@@ -254,7 +262,8 @@ export default function HomePage() {
     [matOutro, prDe, prDi, prT, prH0, prS, prSerie, prPar, tempOutro, prSerieNorma]
   );
 
-  // --- Estado Aba 3: Otimização ---
+  // --- Estado Aba: Otimização ---
+  const [optTipo, setOptTipo] = useState<"compressao" | "tracao" | "torcao" | "prato">("compressao");
   const [optMat, setOptMat] = useState("NIMONIC_90");
   const [optTemp, setOptTemp] = useState(300);
   const [optF2, setOptF2] = useState(1000);
@@ -264,17 +273,74 @@ export default function HomePage() {
   const [optBitola, setOptBitola] = useState(true);
   const [optRes, setOptRes] = useState<OtimizacaoOutput | null>(null);
 
+  // Tração
+  const [optTrFmax, setOptTrFmax] = useState(250);
+  const [optTrS, setOptTrS] = useState(20);
+  const [optTrF0, setOptTrF0] = useState(20);
+  const [optTrRes, setOptTrRes] = useState<OtimizacaoTracaoOutput | null>(null);
+
+  // Torção
+  const [optToM, setOptToM] = useState(1500);
+  const [optToAng, setOptToAng] = useState(90);
+  const [optToBraco, setOptToBraco] = useState(30);
+  const [optToRes, setOptToRes] = useState<OtimizacaoTorcaoOutput | null>(null);
+
+  // Mola Prato
+  const [optPrF, setOptPrF] = useState(9000);
+  const [optPrS, setOptPrS] = useState(3.0);
+  const [optPrDeMax, setOptPrDeMax] = useState(0);
+  const [optPrRes, setOptPrRes] = useState<OtimizacaoPratoOutput | null>(null);
+
   const executarOtimizacao = () => {
-    const out = otimizarMolaCompressaoTS({
-      materialChave: optMat,
-      tempC: optTemp,
-      F2Alvo: optF2,
-      s2: optS2,
-      objetivo: optObj,
-      fatorSeguranca: optFs,
-      usarBitolaComercial: optBitola,
-    });
-    setOptRes(out);
+    if (optTipo === "compressao") {
+      setOptRes(
+        otimizarMolaCompressaoTS({
+          materialChave: optMat,
+          tempC: optTemp,
+          F2Alvo: optF2,
+          s2: optS2,
+          objetivo: optObj,
+          fatorSeguranca: optFs,
+          usarBitolaComercial: optBitola,
+        })
+      );
+    } else if (optTipo === "tracao") {
+      setOptTrRes(
+        otimizarMolaTracaoTS({
+          materialChave: optMat,
+          tempC: optTemp,
+          FmaxAlvoN: optTrFmax,
+          sTrabalhoMm: optTrS,
+          F0N: optTrF0,
+          objetivo: optObj,
+          fatorSeguranca: optFs,
+          usarBitolaComercial: optBitola,
+        })
+      );
+    } else if (optTipo === "torcao") {
+      setOptToRes(
+        otimizarMolaTorcaoTS({
+          materialChave: optMat,
+          tempC: optTemp,
+          momentoAlvoNmm: optToM,
+          anguloGraus: optToAng,
+          bracoMm: optToBraco,
+          objetivo: optObj,
+          fatorSeguranca: optFs,
+          usarBitolaComercial: optBitola,
+        })
+      );
+    } else {
+      setOptPrRes(
+        otimizarMolaPratoTS({
+          materialChave: optMat,
+          tempC: optTemp,
+          FAlvoN: optPrF,
+          sTotalAlvoMm: optPrS,
+          DeMaxMm: optPrDeMax > 0 ? optPrDeMax : null,
+        })
+      );
+    }
   };
 
   const matEntries = Object.values(BANCO_MATERIAIS);
@@ -325,7 +391,9 @@ export default function HomePage() {
           <nav className="flex flex-col gap-1 p-2">
             {[
               { id: "compressao", label: "Compressão", icon: Sliders },
-              { id: "outros", label: "Tração / Torção / Prato", icon: Wrench },
+              { id: "tracao", label: "Tração", icon: MoveHorizontal },
+              { id: "torcao", label: "Torção", icon: RotateCw },
+              { id: "prato", label: "Mola Prato", icon: Layers },
               { id: "otimizacao", label: "Otimização", icon: Sparkles },
             ].map((t) => {
               const Icon = t.icon;
@@ -356,9 +424,13 @@ export default function HomePage() {
               <h1 className="text-lg font-bold text-slate-900 dark:text-white">
                 {aba === "compressao"
                   ? "Mola Helicoidal de Compressão"
-                  : aba === "outros"
-                    ? "Molas de Tração, Torção e Prato (Belleville)"
-                    : "Otimização de Molas com Bitolas Comerciais"}
+                  : aba === "tracao"
+                    ? "Mola Helicoidal de Tração (EN 13906-2)"
+                    : aba === "torcao"
+                      ? "Mola Helicoidal de Torção (EN 13906-3)"
+                      : aba === "prato"
+                        ? "Mola Prato / Belleville (DIN 2092 / DIN 2093)"
+                        : "Otimização de Molas com Bitolas Comerciais"}
               </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 EN 13906-1/2/3 • DIN 2095 / EN 15800 • EN 10218-2 • DIN 2092/2093
@@ -607,29 +679,16 @@ export default function HomePage() {
           </div>
         )}
 
-        {/* ================= ABA 2: TRAÇÃO / TORÇÃO / PRATO ================= */}
-        {aba === "outros" && (
-          <div className="space-y-5 rounded-md border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/70">
-            <div className="flex flex-wrap items-end gap-3">
-              {(["tracao", "torcao", "prato"] as const).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTipoOutro(t)}
-                  className={`h-9 rounded-md px-4 text-xs font-semibold ${
-                    tipoOutro === t
-                      ? "bg-[#00579D] text-white"
-                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                  }`}
-                >
-                  {t === "tracao" ? "Tração (EN 13906-2)" : t === "torcao" ? "Torção (EN 13906-3)" : "Mola Prato (DIN 2092)"}
-                </button>
-              ))}
+        {/* ================= ABA: TRAÇÃO ================= */}
+        {aba === "tracao" && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
                 <select
                   value={matOutro}
                   onChange={(e) => setMatOutro(e.target.value)}
-                  className="mt-1 block h-9 rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                 >
                   {matEntries.map((m) => (
                     <option key={m.chave} value={m.chave}>
@@ -638,275 +697,376 @@ export default function HomePage() {
                   ))}
                 </select>
               </div>
-              <div className="w-28">
+              <div className="grid grid-cols-2 gap-3">
                 <NumField label="T [°C]" value={tempOutro} step={5} onChange={setTempOutro} />
+                <NumField label="Fio d [mm]" value={trD} step={0.5} onChange={setTrD} />
+                <NumField label="Dm [mm]" value={trDm} step={1} onChange={setTrDm} />
+                <NumField label="Espiras Ativas n" value={trN} step={0.5} onChange={setTrN} />
+                <NumField label="L0 [mm]" value={trL0} step={1} onChange={setTrL0} />
+                <NumField label="Pré-tensão F0 [N]" value={trF0} step={5} onChange={setTrF0} />
+                <NumField label="Curso s [mm]" value={trS} step={1} onChange={setTrS} />
               </div>
-            </div>
+            </aside>
 
-            {tipoOutro === "tracao" && (
-              <div className="space-y-5">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-6">
-                  <NumField label="Fio d [mm]" value={trD} step={0.5} onChange={setTrD} />
-                  <NumField label="Dm [mm]" value={trDm} step={1} onChange={setTrDm} />
-                  <NumField label="Espiras Ativas n" value={trN} step={0.5} onChange={setTrN} />
-                  <NumField label="L0 [mm]" value={trL0} step={1} onChange={setTrL0} />
-                  <NumField label="Pré-tensão F0 [N]" value={trF0} step={5} onChange={setTrF0} />
-                  <NumField label="Curso s [mm]" value={trS} step={1} onChange={setTrS} />
-                </div>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <KpiCard label="Rigidez R" value={`${resTracao.R_N_mm} N/mm`} sub={`G = ${resTracao.G_MPa} MPa | w = ${resTracao.w}`} />
-                  <KpiCard label="Força Máxima Fmax" value={`${resTracao.F_max_N} N`} sub={`F0 = ${resTracao.F0_N} N | Lmax = ${resTracao.L_max_mm} mm`} />
-                  <KpiCard label="Tensão τk máx" value={`${resTracao.tau_k_max_MPa} MPa`} sub={`Nominal τ = ${resTracao.tau_max_MPa} MPa`} />
-                  <KpiCard label="Flexão no Gancho σ" value={`${resTracao.sigma_gancho_MPa} MPa`} sub={`τ0 = ${resTracao.tau_0_MPa} MPa`} />
-                </div>
-                {resTracao.alertas.length > 0 && (
-                  <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
-                    {resTracao.alertas.map((a, idx) => (
-                      <div key={idx}>• {a}</div>
-                    ))}
-                  </div>
+            <section className="space-y-5 lg:col-span-8">
+              <div
+                className={`flex items-start gap-3 rounded-md border p-3.5 text-xs ${
+                  resTracao.alertas.length === 0
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+                }`}
+              >
+                {resTracao.alertas.length === 0 ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 )}
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                  <TensionDrawingSvg
-                    d={trD}
-                    D={trDm}
-                    n={trN}
-                    L0={trL0}
-                    s={trS}
-                    F0={resTracao.F0_N}
-                    Fmax={resTracao.F_max_N}
-                    R={resTracao.R_N_mm}
-                    w={resTracao.w}
-                  />
-                  <TensionChart F0={resTracao.F0_N} R={resTracao.R_N_mm} sTrabalho={trS} Fmax={resTracao.F_max_N} />
+                <div>
+                  <div className="font-semibold">
+                    {resTracao.alertas.length === 0
+                      ? "Aprovado — Mola de Tração dentro dos critérios EN 13906-2"
+                      : `${resTracao.alertas.length} alerta(s) encontrado(s)`}
+                  </div>
+                  {resTracao.alertas.map((a, idx) => (
+                    <div key={idx} className="mt-0.5">• {a}</div>
+                  ))}
                 </div>
               </div>
-            )}
 
-            {tipoOutro === "torcao" && (
-              <div className="space-y-5">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-                  <NumField label="Fio d [mm]" value={toD} step={0.5} onChange={setToD} />
-                  <NumField label="Dm [mm]" value={toDm} step={1} onChange={setToDm} />
-                  <NumField label="Espiras Ativas n" value={toN} step={0.5} onChange={setToN} />
-                  <NumField label="Ângulo α [°]" value={toAng} step={5} onChange={setToAng} />
-                  <NumField label="Braço [mm]" value={toBraco} step={1} onChange={setToBraco} />
-                </div>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <KpiCard label="Rigidez Angular R" value={`${resTorcao.R_Nmm_grau} N·mm/°`} sub={`E = ${resTorcao.E_MPa} MPa | w = ${resTorcao.w}`} />
-                  <KpiCard label="Momento M" value={`${resTorcao.momento_Nmm} N·mm`} sub={`α = ${toAng}°`} />
-                  <KpiCard label="Força no Braço F" value={`${resTorcao.forca_braco_N} N`} sub={`Braço = ${toBraco} mm`} />
-                  <KpiCard label="Tensão Flexão σmax" value={`${resTorcao.sigma_max_MPa} MPa`} sub={`Nominal = ${resTorcao.sigma_nom_MPa} MPa (ki = ${resTorcao.k_interno})`} />
-                </div>
-                {resTorcao.alertas.length > 0 && (
-                  <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
-                    {resTorcao.alertas.map((a, idx) => (
-                      <div key={idx}>• {a}</div>
-                    ))}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                  <TorsionDrawingSvg
-                    d={toD}
-                    D={toDm}
-                    n={toN}
-                    anguloGraus={toAng}
-                    bracoMm={toBraco}
-                    momentoNmm={resTorcao.momento_Nmm}
-                    forcaBracoN={resTorcao.forca_braco_N}
-                    Rgrau={resTorcao.R_Nmm_grau}
-                    w={resTorcao.w}
-                  />
-                  <TorsionChart Rgrau={resTorcao.R_Nmm_grau} anguloGraus={toAng} momentoNmm={resTorcao.momento_Nmm} />
-                </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <KpiCard label="Rigidez R" value={`${resTracao.R_N_mm} N/mm`} sub={`G = ${resTracao.G_MPa} MPa | w = ${resTracao.w}`} />
+                <KpiCard label="Força Máxima Fmax" value={`${resTracao.F_max_N} N`} sub={`F0 = ${resTracao.F0_N} N | Lmax = ${resTracao.L_max_mm} mm`} />
+                <KpiCard label="Tensão τk máx" value={`${resTracao.tau_k_max_MPa} MPa`} sub={`Nominal τ = ${resTracao.tau_max_MPa} MPa`} />
+                <KpiCard label="Flexão no Gancho σ" value={`${resTracao.sigma_gancho_MPa} MPa`} sub={`τ0 = ${resTracao.tau_0_MPa} MPa`} />
               </div>
-            )}
 
-            {tipoOutro === "prato" && (
-              <div className="space-y-5">
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <NumField label="De [mm]" value={prDe} step={1} onChange={setPrDe} />
-                  <NumField label="Di [mm]" value={prDi} step={0.5} onChange={setPrDi} />
-                  <NumField label="Espessura t [mm]" value={prT} step={0.2} onChange={setPrT} />
-                  <NumField label="Altura h0 [mm]" value={prH0} step={0.1} onChange={setPrH0} />
-                  <NumField label="Deflexão s [mm]" value={prS} step={0.1} onChange={setPrS} />
-                  <div>
-                    <label className="text-xs text-slate-500 dark:text-slate-400">Tipo de empilhamento</label>
-                    <select
-                      value={prTipoEmp}
-                      onChange={(e) => handlePrTipoEmpChange(e.target.value as "unico" | "serie" | "paralelo" | "misto")}
-                      className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                    >
-                      <option value="unico">Prato único (1S × 1P)</option>
-                      <option value="serie">Em Série (mais curso)</option>
-                      <option value="paralelo">Em Paralelo (mais força)</option>
-                      <option value="misto">Misto (Série × Paralelo)</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-500 dark:text-slate-400">Série (S)</label>
-                    <input
-                      type="number"
-                      min={prTipoEmp === "unico" || prTipoEmp === "paralelo" ? 1 : 2}
-                      max={20}
-                      step={1}
-                      disabled={prTipoEmp === "unico" || prTipoEmp === "paralelo"}
-                      value={prSerie}
-                      onChange={(e) => setPrSerie(Math.max(1, Number(e.target.value) || 1))}
-                      className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-500 dark:text-slate-400">Paralelo (P)</label>
-                    <input
-                      type="number"
-                      min={prTipoEmp === "unico" || prTipoEmp === "serie" ? 1 : 2}
-                      max={10}
-                      step={1}
-                      disabled={prTipoEmp === "unico" || prTipoEmp === "serie"}
-                      value={prPar}
-                      onChange={(e) => setPrPar(Math.max(1, Number(e.target.value) || 1))}
-                      className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs text-slate-500 dark:text-slate-400">Série DIN 2093</label>
-                    <select
-                      value={prSerieNorma}
-                      onChange={(e) => setPrSerieNorma(e.target.value as SerieMolaPrato)}
-                      className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                    >
-                      <option value="A">Série A</option>
-                      <option value="B">Série B</option>
-                      <option value="C">Série C</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="rounded-md border border-sky-300 bg-sky-50 p-3 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
-                  Relação h0/t = <b>{resPrato.razao_h0_t}</b> — {resPrato.perfil_curva}
-                </div>
-                <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-                  <KpiCard label="Força do Conjunto" value={`${resPrato.F_conjunto_N} N`} sub={`Prato unitário = ${resPrato.F_prato_N} N`} />
-                  <KpiCard label="Deflexão Conjunto" value={`${resPrato.s_conjunto_mm} mm`} sub={`${prSerie}S × ${prPar}P`} />
-                  <KpiCard label="Tensão σ superior" value={`${resPrato.sigma_superior_MPa} MPa`} sub={`E = ${resPrato.E_MPa} MPa`} />
-                  <KpiCard label="Tensão σ inferior" value={`${resPrato.sigma_inferior_MPa} MPa`} sub={`Série ${resPrato.serie}`} />
-                </div>
-                {resPrato.alertas.length > 0 && (
-                  <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
-                    {resPrato.alertas.map((a, idx) => (
-                      <div key={idx}>• {a}</div>
-                    ))}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                  <DiscSpringDrawingSvg
-                    De={prDe}
-                    Di={prDi}
-                    t={prT}
-                    h0={prH0}
-                    s={prS}
-                    serieEmp={prSerie}
-                    paraleloEmp={prPar}
-                    serieNorma={prSerieNorma}
-                    Fconjunto={resPrato.F_conjunto_N}
-                  />
-                  <DiscSpringChart
-                    h0={prH0}
-                    sPrato={prS}
-                    serieEmp={prSerie}
-                    paraleloEmp={prPar}
-                    forcaEm={resPrato.forcaEm}
-                    Fconjunto={resPrato.F_conjunto_N}
-                    sConjunto={resPrato.s_conjunto_mm}
-                  />
-                </div>
+              <TensionDrawingSvg
+                d={trD}
+                D={trDm}
+                n={trN}
+                L0={trL0}
+                s={trS}
+                F0={resTracao.F0_N}
+                Fmax={resTracao.F_max_N}
+                R={resTracao.R_N_mm}
+                w={resTracao.w}
+              />
 
-                {/* Simulador automático de combinações Série × Paralelo */}
-                <details className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70">
-                  <summary className="cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
-                    Simular combinações de empilhamento (Série × Paralelo)
-                  </summary>
-                  <div className="mt-4 space-y-4">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                      <NumField label="Curso total desejado [mm]" value={simCursoAlvo} step={0.1} onChange={setSimCursoAlvo} />
-                      <NumField label="Máximo em série (S)" value={simMaxSerie} step={1} onChange={setSimMaxSerie} />
-                      <NumField label="Máximo em paralelo (P)" value={simMaxPar} step={1} onChange={setSimMaxPar} />
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
-                            <th className="px-2 py-2">Arranjo</th>
-                            <th className="px-2 py-2">Total pratos</th>
-                            <th className="px-2 py-2">s/prato [mm]</th>
-                            <th className="px-2 py-2">Força conj. [N]</th>
-                            <th className="px-2 py-2">σ sup [MPa]</th>
-                            <th className="px-2 py-2">σ inf [MPa]</th>
-                            <th className="px-2 py-2">Status</th>
-                            <th className="px-2 py-2">Ação</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {simPratoRows.map((row) => (
-                            <tr
-                              key={row.arranjo}
-                              className="border-b border-slate-100 hover:bg-slate-50 dark:border-slate-800/70 dark:hover:bg-slate-800/40"
-                            >
-                              <td className="px-2 py-1.5 font-semibold text-slate-800 dark:text-slate-200">{row.arranjo}</td>
-                              <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.totalPratos}</td>
-                              <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.sPrato}</td>
-                              <td className="px-2 py-1.5 font-medium text-slate-800 dark:text-slate-200">{row.fConj}</td>
-                              <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.sigmaSup}</td>
-                              <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.sigmaInf}</td>
-                              <td className="px-2 py-1.5">
-                                <span
-                                  className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
-                                    row.ok
-                                      ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                      : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
-                                  }`}
-                                >
-                                  {row.ok ? "OK" : "Excede limite"}
-                                </span>
-                              </td>
-                              <td className="px-2 py-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setPrTipoEmp(
-                                      row.nS === 1 && row.nP === 1
-                                        ? "unico"
-                                        : row.nP === 1
-                                          ? "serie"
-                                          : row.nS === 1
-                                            ? "paralelo"
-                                            : "misto"
-                                    );
-                                    setPrSerie(row.nS);
-                                    setPrPar(row.nP);
-                                    setPrS(row.sPrato);
-                                  }}
-                                  className="rounded border border-[#00579D] px-2 py-0.5 text-[11px] font-medium text-[#00579D] hover:bg-[#00579D] hover:text-white dark:border-sky-500 dark:text-sky-400 dark:hover:bg-sky-600 dark:hover:text-white"
-                                >
-                                  Aplicar
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </details>
-              </div>
-            )}
+              <TensionChart F0={resTracao.F0_N} R={resTracao.R_N_mm} sTrabalho={trS} Fmax={resTracao.F_max_N} />
+            </section>
           </div>
         )}
 
-        {/* ================= ABA 3: OTIMIZAÇÃO ================= */}
+        {/* ================= ABA: TORÇÃO ================= */}
+        {aba === "torcao" && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
+              <div>
+                <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
+                <select
+                  value={matOutro}
+                  onChange={(e) => setMatOutro(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  {matEntries.map((m) => (
+                    <option key={m.chave} value={m.chave}>
+                      {m.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <NumField label="T [°C]" value={tempOutro} step={5} onChange={setTempOutro} />
+                <NumField label="Fio d [mm]" value={toD} step={0.5} onChange={setToD} />
+                <NumField label="Dm [mm]" value={toDm} step={1} onChange={setToDm} />
+                <NumField label="Espiras Ativas n" value={toN} step={0.5} onChange={setToN} />
+                <NumField label="Ângulo α [°]" value={toAng} step={5} onChange={setToAng} />
+                <NumField label="Braço [mm]" value={toBraco} step={1} onChange={setToBraco} />
+              </div>
+            </aside>
+
+            <section className="space-y-5 lg:col-span-8">
+              <div
+                className={`flex items-start gap-3 rounded-md border p-3.5 text-xs ${
+                  resTorcao.alertas.length === 0
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+                }`}
+              >
+                {resTorcao.alertas.length === 0 ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                )}
+                <div>
+                  <div className="font-semibold">
+                    {resTorcao.alertas.length === 0
+                      ? "Aprovado — Mola de Torção dentro dos critérios EN 13906-3"
+                      : `${resTorcao.alertas.length} alerta(s) encontrado(s)`}
+                  </div>
+                  {resTorcao.alertas.map((a, idx) => (
+                    <div key={idx} className="mt-0.5">• {a}</div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <KpiCard label="Rigidez Angular R" value={`${resTorcao.R_Nmm_grau} N·mm/°`} sub={`E = ${resTorcao.E_MPa} MPa | w = ${resTorcao.w}`} />
+                <KpiCard label="Momento M" value={`${resTorcao.momento_Nmm} N·mm`} sub={`α = ${toAng}°`} />
+                <KpiCard label="Força no Braço F" value={`${resTorcao.forca_braco_N} N`} sub={`Braço = ${toBraco} mm`} />
+                <KpiCard label="Tensão Flexão σmax" value={`${resTorcao.sigma_max_MPa} MPa`} sub={`Nominal = ${resTorcao.sigma_nom_MPa} MPa (ki = ${resTorcao.k_interno})`} />
+              </div>
+
+              <TorsionDrawingSvg
+                d={toD}
+                D={toDm}
+                n={toN}
+                anguloGraus={toAng}
+                bracoMm={toBraco}
+                momentoNmm={resTorcao.momento_Nmm}
+                forcaBracoN={resTorcao.forca_braco_N}
+                Rgrau={resTorcao.R_Nmm_grau}
+                w={resTorcao.w}
+              />
+
+              <TorsionChart Rgrau={resTorcao.R_Nmm_grau} anguloGraus={toAng} momentoNmm={resTorcao.momento_Nmm} />
+            </section>
+          </div>
+        )}
+
+        {/* ================= ABA: MOLA PRATO ================= */}
+        {aba === "prato" && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
+              <div>
+                <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
+                <select
+                  value={matOutro}
+                  onChange={(e) => setMatOutro(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  {matEntries.map((m) => (
+                    <option key={m.chave} value={m.chave}>
+                      {m.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <NumField label="T [°C]" value={tempOutro} step={5} onChange={setTempOutro} />
+                <NumField label="De [mm]" value={prDe} step={1} onChange={setPrDe} />
+                <NumField label="Di [mm]" value={prDi} step={0.5} onChange={setPrDi} />
+                <NumField label="Espessura t [mm]" value={prT} step={0.2} onChange={setPrT} />
+                <NumField label="Altura h0 [mm]" value={prH0} step={0.1} onChange={setPrH0} />
+                <NumField label="Deflexão s [mm]" value={prS} step={0.1} onChange={setPrS} />
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 dark:text-slate-400">Tipo de empilhamento</label>
+                <select
+                  value={prTipoEmp}
+                  onChange={(e) => handlePrTipoEmpChange(e.target.value as "unico" | "serie" | "paralelo" | "misto")}
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  <option value="unico">Prato único (1S × 1P)</option>
+                  <option value="serie">Em Série (mais curso)</option>
+                  <option value="paralelo">Em Paralelo (mais força)</option>
+                  <option value="misto">Misto (Série × Paralelo)</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs text-slate-500 dark:text-slate-400">Série (S)</label>
+                  <input
+                    type="number"
+                    min={prTipoEmp === "unico" || prTipoEmp === "paralelo" ? 1 : 2}
+                    max={20}
+                    step={1}
+                    disabled={prTipoEmp === "unico" || prTipoEmp === "paralelo"}
+                    value={prSerie}
+                    onChange={(e) => setPrSerie(Math.max(1, Number(e.target.value) || 1))}
+                    className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 dark:text-slate-400">Paralelo (P)</label>
+                  <input
+                    type="number"
+                    min={prTipoEmp === "unico" || prTipoEmp === "serie" ? 1 : 2}
+                    max={10}
+                    step={1}
+                    disabled={prTipoEmp === "unico" || prTipoEmp === "serie"}
+                    value={prPar}
+                    onChange={(e) => setPrPar(Math.max(1, Number(e.target.value) || 1))}
+                    className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs text-slate-500 dark:text-slate-400">Série DIN 2093</label>
+                <select
+                  value={prSerieNorma}
+                  onChange={(e) => setPrSerieNorma(e.target.value as SerieMolaPrato)}
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  <option value="A">Série A</option>
+                  <option value="B">Série B</option>
+                  <option value="C">Série C</option>
+                </select>
+              </div>
+            </aside>
+
+            <section className="space-y-5 lg:col-span-8">
+              <div
+                className={`flex items-start gap-3 rounded-md border p-3.5 text-xs ${
+                  resPrato.alertas.length === 0
+                    ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                    : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+                }`}
+              >
+                {resPrato.alertas.length === 0 ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                )}
+                <div>
+                  <div className="font-semibold">
+                    {resPrato.alertas.length === 0
+                      ? `Aprovado — Relação h0/t = ${resPrato.razao_h0_t} (${resPrato.perfil_curva})`
+                      : `${resPrato.alertas.length} alerta(s) — Relação h0/t = ${resPrato.razao_h0_t} (${resPrato.perfil_curva})`}
+                  </div>
+                  {resPrato.alertas.map((a, idx) => (
+                    <div key={idx} className="mt-0.5">• {a}</div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <KpiCard label="Força do Conjunto" value={`${resPrato.F_conjunto_N} N`} sub={`Prato unitário = ${resPrato.F_prato_N} N`} />
+                <KpiCard label="Deflexão Conjunto" value={`${resPrato.s_conjunto_mm} mm`} sub={`${prSerie}S × ${prPar}P`} />
+                <KpiCard label="Tensão σ superior" value={`${resPrato.sigma_superior_MPa} MPa`} sub={`E = ${resPrato.E_MPa} MPa`} />
+                <KpiCard label="Tensão σ inferior" value={`${resPrato.sigma_inferior_MPa} MPa`} sub={`Série ${resPrato.serie}`} />
+              </div>
+
+              <DiscSpringDrawingSvg
+                De={prDe}
+                Di={prDi}
+                t={prT}
+                h0={prH0}
+                s={prS}
+                serieEmp={prSerie}
+                paraleloEmp={prPar}
+                serieNorma={prSerieNorma}
+                Fconjunto={resPrato.F_conjunto_N}
+              />
+
+              <DiscSpringChart
+                h0={prH0}
+                sPrato={prS}
+                serieEmp={prSerie}
+                paraleloEmp={prPar}
+                forcaEm={resPrato.forcaEm}
+                Fconjunto={resPrato.F_conjunto_N}
+                sConjunto={resPrato.s_conjunto_mm}
+              />
+
+              {/* Simulador automático de combinações Série × Paralelo */}
+              <details className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70">
+                <summary className="cursor-pointer text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Simular combinações de empilhamento (Série × Paralelo)
+                </summary>
+                <div className="mt-4 space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <NumField label="Curso total desejado [mm]" value={simCursoAlvo} step={0.1} onChange={setSimCursoAlvo} />
+                    <NumField label="Máximo em série (S)" value={simMaxSerie} step={1} onChange={setSimMaxSerie} />
+                    <NumField label="Máximo em paralelo (P)" value={simMaxPar} step={1} onChange={setSimMaxPar} />
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                          <th className="px-2 py-2">Arranjo</th>
+                          <th className="px-2 py-2">Total pratos</th>
+                          <th className="px-2 py-2">s/prato [mm]</th>
+                          <th className="px-2 py-2">Força conj. [N]</th>
+                          <th className="px-2 py-2">σ sup [MPa]</th>
+                          <th className="px-2 py-2">σ inf [MPa]</th>
+                          <th className="px-2 py-2">Status</th>
+                          <th className="px-2 py-2">Ação</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {simPratoRows.map((row) => (
+                          <tr
+                            key={row.arranjo}
+                            className="border-b border-slate-100 hover:bg-slate-50 dark:border-slate-800/70 dark:hover:bg-slate-800/40"
+                          >
+                            <td className="px-2 py-1.5 font-semibold text-slate-800 dark:text-slate-200">{row.arranjo}</td>
+                            <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.totalPratos}</td>
+                            <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.sPrato}</td>
+                            <td className="px-2 py-1.5 font-medium text-slate-800 dark:text-slate-200">{row.fConj}</td>
+                            <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.sigmaSup}</td>
+                            <td className="px-2 py-1.5 text-slate-600 dark:text-slate-300">{row.sigmaInf}</td>
+                            <td className="px-2 py-1.5">
+                              <span
+                                className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                                  row.ok
+                                    ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                    : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                                }`}
+                              >
+                                {row.ok ? "OK" : "Excede limite"}
+                              </span>
+                            </td>
+                            <td className="px-2 py-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPrTipoEmp(
+                                    row.nS === 1 && row.nP === 1
+                                      ? "unico"
+                                      : row.nP === 1
+                                        ? "serie"
+                                        : row.nS === 1
+                                          ? "paralelo"
+                                          : "misto"
+                                  );
+                                  setPrSerie(row.nS);
+                                  setPrPar(row.nP);
+                                  setPrS(row.sPrato);
+                                }}
+                                className="rounded border border-[#00579D] px-2 py-0.5 text-[11px] font-medium text-[#00579D] hover:bg-[#00579D] hover:text-white dark:border-sky-500 dark:text-sky-400 dark:hover:bg-sky-600 dark:hover:text-white"
+                              >
+                                Aplicar
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
+            </section>
+          </div>
+        )}
+
+        {/* ================= ABA: OTIMIZAÇÃO ================= */}
         {aba === "otimizacao" && (
-          <div className="space-y-5 rounded-md border border-slate-200 bg-slate-50 p-5 dark:border-slate-800 dark:bg-slate-900/70">
-            <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
+              <div>
+                <label className="text-xs text-slate-500 dark:text-slate-400">Tipo de mola para otimizar</label>
+                <select
+                  value={optTipo}
+                  onChange={(e) => setOptTipo(e.target.value as "compressao" | "tracao" | "torcao" | "prato")}
+                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                >
+                  <option value="compressao">Compressão (EN 13906-1)</option>
+                  <option value="tracao">Tração (EN 13906-2)</option>
+                  <option value="torcao">Torção (EN 13906-3)</option>
+                  <option value="prato">Mola Prato (DIN 2092/2093)</option>
+                </select>
+              </div>
               <div>
                 <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
                 <select
@@ -921,47 +1081,214 @@ export default function HomePage() {
                   ))}
                 </select>
               </div>
-              <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
-              <NumField label="Força alvo F2 [N]" value={optF2} step={50} onChange={setOptF2} />
-              <NumField label="Deflexão s2 [mm]" value={optS2} step={2} onChange={setOptS2} />
-              <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Objetivo</label>
-                <select
-                  value={optObj}
-                  onChange={(e) => setOptObj(e.target.value as "massa" | "tensao")}
-                  className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
-                >
-                  <option value="massa">Minimizar Massa</option>
-                  <option value="tensao">Minimizar Tensão</option>
-                </select>
-              </div>
-              <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
-              <label className="flex items-center gap-2 pt-5 text-xs text-slate-700 dark:text-slate-300">
-                <input type="checkbox" checked={optBitola} onChange={(e) => setOptBitola(e.target.checked)} />
-                Bitola comercial (EN 10270)
-              </label>
-              <div className="flex items-end">
-                <button
-                  onClick={executarOtimizacao}
-                  className="w-full rounded-md bg-[#00579D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#00457c]"
-                >
-                  Executar Otimização
-                </button>
-              </div>
-            </div>
 
-            {optRes && (
-              <div className="space-y-4">
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                  <KpiCard label="Fio d comercial" value={`${optRes.resultado.geometria.d_mm} mm`} />
-                  <KpiCard label="Diâmetro Dm" value={`${optRes.resultado.geometria.D_mm} mm`} />
-                  <KpiCard label="Espiras Ativas n" value={`${optRes.resultado.geometria.n}`} />
-                  <KpiCard label="L0" value={`${optRes.resultado.geometria.L0_mm} mm`} />
-                  <KpiCard label="Massa" value={`${optRes.resultado.massa_kg.toFixed(3)} kg`} />
+              {optTipo === "compressao" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
+                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
+                  <NumField label="Força alvo F2 [N]" value={optF2} step={50} onChange={setOptF2} />
+                  <NumField label="Deflexão s2 [mm]" value={optS2} step={2} onChange={setOptS2} />
                 </div>
-                <CompressionDrawingSvg res={optRes.resultado} extremidade="fechada_retificada" />
-              </div>
-            )}
+              )}
+
+              {optTipo === "tracao" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
+                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
+                  <NumField label="Força máx. Fmax [N]" value={optTrFmax} step={10} onChange={setOptTrFmax} />
+                  <NumField label="Curso s [mm]" value={optTrS} step={1} onChange={setOptTrS} />
+                  <NumField label="Pré-tensão F0 [N]" value={optTrF0} step={5} onChange={setOptTrF0} />
+                </div>
+              )}
+
+              {optTipo === "torcao" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
+                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
+                  <NumField label="Momento M [N·mm]" value={optToM} step={50} onChange={setOptToM} />
+                  <NumField label="Ângulo α [°]" value={optToAng} step={5} onChange={setOptToAng} />
+                  <NumField label="Braço [mm]" value={optToBraco} step={1} onChange={setOptToBraco} />
+                </div>
+              )}
+
+              {optTipo === "prato" && (
+                <div className="grid grid-cols-2 gap-3">
+                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
+                  <NumField label="Força alvo [N]" value={optPrF} step={250} onChange={setOptPrF} />
+                  <NumField label="Curso total [mm]" value={optPrS} step={0.2} onChange={setOptPrS} />
+                  <NumField label="De máx [mm] (0=livre)" value={optPrDeMax} step={5} onChange={setOptPrDeMax} />
+                </div>
+              )}
+
+              {optTipo !== "prato" && (
+                <>
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400">Objetivo</label>
+                    <select
+                      value={optObj}
+                      onChange={(e) => setOptObj(e.target.value as "massa" | "tensao")}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value="massa">Minimizar Massa</option>
+                      <option value="tensao">Minimizar Tensão</option>
+                    </select>
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                    <input type="checkbox" checked={optBitola} onChange={(e) => setOptBitola(e.target.checked)} />
+                    Bitola comercial (EN 10270)
+                  </label>
+                </>
+              )}
+
+              <button
+                onClick={executarOtimizacao}
+                className="h-9 w-full rounded-md bg-[#00579D] px-4 text-xs font-semibold text-white hover:bg-[#00457c]"
+              >
+                Executar Otimização
+              </button>
+            </aside>
+
+            <section className="space-y-5 lg:col-span-8">
+              {optTipo === "compressao" &&
+                (!optRes ? (
+                  <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+                    Configure os parâmetros ao lado e clique em <b>Executar Otimização</b> para encontrar a mola de compressão ideal.
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                      <KpiCard label="Fio d comercial" value={`${optRes.resultado.geometria.d_mm} mm`} />
+                      <KpiCard label="Diâmetro Dm" value={`${optRes.resultado.geometria.D_mm} mm`} />
+                      <KpiCard label="Espiras Ativas n" value={`${optRes.resultado.geometria.n}`} />
+                      <KpiCard label="L0" value={`${optRes.resultado.geometria.L0_mm} mm`} />
+                      <KpiCard label="Massa" value={`${optRes.resultado.massa_kg.toFixed(3)} kg`} />
+                    </div>
+                    <CompressionDrawingSvg res={optRes.resultado} extremidade="fechada_retificada" />
+                  </>
+                ))}
+
+              {optTipo === "tracao" &&
+                (!optTrRes ? (
+                  <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+                    Configure os parâmetros de <b>Tração</b> ao lado e clique em <b>Executar Otimização</b>.
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                      <KpiCard label="Fio d" value={`${optTrRes.d_mm} mm`} />
+                      <KpiCard label="Diâmetro Dm" value={`${optTrRes.D_mm} mm`} />
+                      <KpiCard label="Espiras Ativas n" value={`${optTrRes.n}`} />
+                      <KpiCard label="L0 aprox." value={`${optTrRes.L0_mm} mm`} />
+                      <KpiCard label="Massa" value={`${optTrRes.massa_kg.toFixed(3)} kg`} />
+                    </div>
+                    <TensionDrawingSvg
+                      d={optTrRes.d_mm}
+                      D={optTrRes.D_mm}
+                      n={optTrRes.n}
+                      L0={optTrRes.L0_mm}
+                      s={optTrS}
+                      F0={optTrRes.resultado.F0_N}
+                      Fmax={optTrRes.resultado.F_max_N}
+                      R={optTrRes.resultado.R_N_mm}
+                      w={optTrRes.resultado.w}
+                    />
+                  </>
+                ))}
+
+              {optTipo === "torcao" &&
+                (!optToRes ? (
+                  <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+                    Configure os parâmetros de <b>Torção</b> ao lado e clique em <b>Executar Otimização</b>.
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                      <KpiCard label="Fio d" value={`${optToRes.d_mm} mm`} />
+                      <KpiCard label="Diâmetro Dm" value={`${optToRes.D_mm} mm`} />
+                      <KpiCard label="Espiras Ativas n" value={`${optToRes.n}`} />
+                      <KpiCard label="Tensão σmax" value={`${optToRes.resultado.sigma_max_MPa} MPa`} />
+                      <KpiCard label="Massa" value={`${optToRes.massa_kg.toFixed(3)} kg`} />
+                    </div>
+                    <TorsionDrawingSvg
+                      d={optToRes.d_mm}
+                      D={optToRes.D_mm}
+                      n={optToRes.n}
+                      anguloGraus={optToAng}
+                      bracoMm={optToBraco}
+                      momentoNmm={optToRes.resultado.momento_Nmm}
+                      forcaBracoN={optToRes.resultado.forca_braco_N}
+                      Rgrau={optToRes.resultado.R_Nmm_grau}
+                      w={optToRes.resultado.w}
+                    />
+                  </>
+                ))}
+
+              {optTipo === "prato" &&
+                (!optPrRes ? (
+                  <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
+                    Configure a força e o curso total desejados para <b>Mola Prato (DIN 2093)</b> e clique em <b>Executar Otimização</b>.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    <div
+                      className={`rounded-md border p-3 text-xs font-medium ${
+                        optPrRes.sucesso
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-700/60 dark:bg-emerald-950/40 dark:text-emerald-200"
+                          : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+                      }`}
+                    >
+                      {optPrRes.mensagem}
+                    </div>
+                    {optPrRes.melhor && (
+                      <DiscSpringDrawingSvg
+                        De={optPrRes.melhor.De_mm}
+                        Di={optPrRes.melhor.Di_mm}
+                        t={optPrRes.melhor.t_mm}
+                        h0={optPrRes.melhor.h0_mm}
+                        s={optPrRes.melhor.s_prato_mm}
+                        serieEmp={optPrRes.melhor.nS}
+                        paraleloEmp={optPrRes.melhor.nP}
+                        serieNorma={optPrRes.melhor.resultado.serie}
+                        Fconjunto={optPrRes.melhor.F_conjunto_N}
+                      />
+                    )}
+                    {optPrRes.ranking.length > 0 && (
+                      <div className="overflow-x-auto rounded-md border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/70">
+                        <table className="w-full border-collapse text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                              <th className="px-2 py-2">Prato DIN 2093</th>
+                              <th className="px-2 py-2">Arranjo</th>
+                              <th className="px-2 py-2">Pratos</th>
+                              <th className="px-2 py-2">s/prato</th>
+                              <th className="px-2 py-2">Força [N]</th>
+                              <th className="px-2 py-2">Erro %</th>
+                              <th className="px-2 py-2">σ pico [MPa]</th>
+                              <th className="px-2 py-2">L0 [mm]</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {optPrRes.ranking.map((c, idx) => (
+                              <tr key={idx} className="border-b border-slate-100 dark:border-slate-800/70">
+                                <td className="px-2 py-1.5 font-medium text-slate-800 dark:text-slate-200">
+                                  {c.De_mm}×{c.Di_mm}×{c.t_mm}
+                                </td>
+                                <td className="px-2 py-1.5 font-semibold text-[#00579D] dark:text-sky-400">{c.arranjo}</td>
+                                <td className="px-2 py-1.5">{c.total_pratos}</td>
+                                <td className="px-2 py-1.5">{c.s_prato_mm} mm</td>
+                                <td className="px-2 py-1.5 font-medium">{c.F_conjunto_N}</td>
+                                <td className="px-2 py-1.5">{c.erro_forca_pct}%</td>
+                                <td className="px-2 py-1.5">{c.sigma_pico_MPa}</td>
+                                <td className="px-2 py-1.5">{c.L0_pilha_mm}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                ))}
+            </section>
           </div>
         )}
           </div>

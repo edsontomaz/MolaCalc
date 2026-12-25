@@ -425,7 +425,8 @@ export function gerarSvgEmpilhamentoPrato(
   h0: number,
   serie: number,
   paralelo: number,
-  larguraPx = 540
+  larguraPx = 540,
+  exportarComFundoBranco = false
 ): { svgString: string; width: number; height: number } {
   const sCount = Math.max(1, Math.min(20, Math.round(serie)));
   const pCount = Math.max(1, Math.min(10, Math.round(paralelo)));
@@ -454,12 +455,12 @@ export function gerarSvgEmpilhamentoPrato(
     const ptsEsq = `${(cx - rExt).toFixed(1)},${yExtB.toFixed(1)} ${(cx - rInt).toFixed(1)},${yIntB.toFixed(1)} ${(cx - rInt).toFixed(1)},${yIntT.toFixed(1)} ${(cx - rExt).toFixed(1)},${yExtT.toFixed(1)}`;
     const ptsDir = `${(cx + rExt).toFixed(1)},${yExtB.toFixed(1)} ${(cx + rInt).toFixed(1)},${yIntB.toFixed(1)} ${(cx + rInt).toFixed(1)},${yIntT.toFixed(1)} ${(cx + rExt).toFixed(1)},${yExtT.toFixed(1)}`;
 
-    return `<polygon points="${ptsEsq}" fill="${corFill}" stroke="#1E3A5F" stroke-width="1.4" /><polygon points="${ptsDir}" fill="${corFill}" stroke="#1E3A5F" stroke-width="1.4" />`;
+    return `<polygon points="${ptsEsq}" fill="${corFill}" stroke="#0284C7" stroke-width="1.4" /><polygon points="${ptsDir}" fill="${corFill}" stroke="#0284C7" stroke-width="1.4" />`;
   };
 
   const pratosSvg: string[] = [];
   let yCursor = padY + alturaPilha;
-  const cores = ["#93C5FD", "#BFDBFE"];
+  const cores = ["rgba(56,189,248,0.45)", "rgba(125,211,252,0.35)"];
 
   for (let sIdx = 0; sIdx < sCount; sIdx++) {
     const apontaCima = sIdx % 2 === 0;
@@ -474,22 +475,26 @@ export function gerarSvgEmpilhamentoPrato(
   const yBaseTotal = padY + alturaPilha;
   const l0Unit = Math.round((h0 + t) * 100) / 100;
   const l0Total = Math.round(sCount * (h0 + pCount * t) * 100) / 100;
+  const bgStyle = exportarComFundoBranco ? ' style="background:#FFFFFF;"' : "";
+  const titleFill = exportarComFundoBranco ? "#1E293B" : "currentColor";
+  const subFill = exportarComFundoBranco ? "#475569" : "#94A3B8";
+  const plateStroke = exportarComFundoBranco ? "#334155" : "#94A3B8";
 
-  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${larguraPx} ${alturaPx}" width="${larguraPx}" height="${alturaPx}" style="background:#FFFFFF;">
+  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${larguraPx} ${alturaPx}" class="h-auto w-full max-w-[540px]"${bgStyle}>
   <line x1="${cx.toFixed(1)}" y1="${(yTopo - 18).toFixed(1)}" x2="${cx.toFixed(1)}" y2="${(yBaseTotal + 18).toFixed(1)}" stroke="#64748B" stroke-width="1.1" stroke-dasharray="6,4" />
-  <line x1="${(cx - rExt - 16).toFixed(1)}" y1="${(yBaseTotal + 1).toFixed(1)}" x2="${(cx + rExt + 16).toFixed(1)}" y2="${(yBaseTotal + 1).toFixed(1)}" stroke="#334155" stroke-width="2.2" />
-  <line x1="${(cx - rExt - 16).toFixed(1)}" y1="${(yTopo - 1).toFixed(1)}" x2="${(cx + rExt + 16).toFixed(1)}" y2="${(yTopo - 1).toFixed(1)}" stroke="#334155" stroke-width="2.2" />
+  <line x1="${(cx - rExt - 16).toFixed(1)}" y1="${(yBaseTotal + 1).toFixed(1)}" x2="${(cx + rExt + 16).toFixed(1)}" y2="${(yBaseTotal + 1).toFixed(1)}" stroke="${plateStroke}" stroke-width="2.2" />
+  <line x1="${(cx - rExt - 16).toFixed(1)}" y1="${(yTopo - 1).toFixed(1)}" x2="${(cx + rExt + 16).toFixed(1)}" y2="${(yTopo - 1).toFixed(1)}" stroke="${plateStroke}" stroke-width="2.2" />
   ${pratosSvg.join("\n  ")}
-  <line x1="${(cx - rInt).toFixed(1)}" y1="${(yTopo - 18).toFixed(1)}" x2="${(cx + rInt).toFixed(1)}" y2="${(yTopo - 18).toFixed(1)}" stroke="#0284C7" stroke-width="1.2" />
-  <text x="${cx.toFixed(1)}" y="${(yTopo - 24).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0369A1" font-weight="bold">Di = ${Di} mm</text>
-  <line x1="${(cx - rExt).toFixed(1)}" y1="${(yBaseTotal + 22).toFixed(1)}" x2="${(cx + rExt).toFixed(1)}" y2="${(yBaseTotal + 22).toFixed(1)}" stroke="#0284C7" stroke-width="1.2" />
-  <text x="${cx.toFixed(1)}" y="${(yBaseTotal + 37).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0369A1" font-weight="bold">De = ${De} mm</text>
-  <line x1="${(cx + rExt + 24).toFixed(1)}" y1="${yTopo.toFixed(1)}" x2="${(cx + rExt + 24).toFixed(1)}" y2="${yBaseTotal.toFixed(1)}" stroke="#D97706" stroke-width="1.2" />
-  <line x1="${(cx + rExt + 19).toFixed(1)}" y1="${yTopo.toFixed(1)}" x2="${(cx + rExt + 29).toFixed(1)}" y2="${yTopo.toFixed(1)}" stroke="#D97706" stroke-width="1.2" />
-  <line x1="${(cx + rExt + 19).toFixed(1)}" y1="${yBaseTotal.toFixed(1)}" x2="${(cx + rExt + 29).toFixed(1)}" y2="${yBaseTotal.toFixed(1)}" stroke="#D97706" stroke-width="1.2" />
-  <text x="${(cx + rExt + 32).toFixed(1)}" y="${((yTopo + yBaseTotal) / 2 + 4).toFixed(1)}" font-family="sans-serif" font-size="11" fill="#B45309" font-weight="bold">L0 = ${l0Total} mm</text>
-  <text x="14" y="22" font-family="sans-serif" font-size="12" fill="#1E293B" font-weight="bold">${sCount}S × ${pCount}P (${sCount * pCount} pratos)</text>
-  <text x="14" y="38" font-family="sans-serif" font-size="10.5" fill="#475569">l0 unit. = ${l0Unit} mm | t = ${t} mm | h0 = ${h0} mm</text>
+  <line x1="${(cx - rInt).toFixed(1)}" y1="${(yTopo - 18).toFixed(1)}" x2="${(cx + rInt).toFixed(1)}" y2="${(yTopo - 18).toFixed(1)}" stroke="#38BDF8" stroke-width="1.2" />
+  <text x="${cx.toFixed(1)}" y="${(yTopo - 24).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0284C7" font-weight="bold">Di = ${Di} mm</text>
+  <line x1="${(cx - rExt).toFixed(1)}" y1="${(yBaseTotal + 22).toFixed(1)}" x2="${(cx + rExt).toFixed(1)}" y2="${(yBaseTotal + 22).toFixed(1)}" stroke="#38BDF8" stroke-width="1.2" />
+  <text x="${cx.toFixed(1)}" y="${(yBaseTotal + 37).toFixed(1)}" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#0284C7" font-weight="bold">De = ${De} mm</text>
+  <line x1="${(cx + rExt + 24).toFixed(1)}" y1="${yTopo.toFixed(1)}" x2="${(cx + rExt + 24).toFixed(1)}" y2="${yBaseTotal.toFixed(1)}" stroke="#F59E0B" stroke-width="1.2" />
+  <line x1="${(cx + rExt + 19).toFixed(1)}" y1="${yTopo.toFixed(1)}" x2="${(cx + rExt + 29).toFixed(1)}" y2="${yTopo.toFixed(1)}" stroke="#F59E0B" stroke-width="1.2" />
+  <line x1="${(cx + rExt + 19).toFixed(1)}" y1="${yBaseTotal.toFixed(1)}" x2="${(cx + rExt + 29).toFixed(1)}" y2="${yBaseTotal.toFixed(1)}" stroke="#F59E0B" stroke-width="1.2" />
+  <text x="${(cx + rExt + 32).toFixed(1)}" y="${((yTopo + yBaseTotal) / 2 + 4).toFixed(1)}" font-family="sans-serif" font-size="11" fill="#F59E0B" font-weight="bold">L0 = ${l0Total} mm</text>
+  <text x="14" y="22" font-family="sans-serif" font-size="12" fill="${titleFill}" font-weight="bold">${sCount}S × ${pCount}P (${sCount * pCount} pratos)</text>
+  <text x="14" y="38" font-family="sans-serif" font-size="10.5" fill="${subFill}">l0 unit. = ${l0Unit} mm | t = ${t} mm | h0 = ${h0} mm</text>
 </svg>`;
 
   return { svgString, width: larguraPx, height: alturaPx };
@@ -518,10 +523,11 @@ export function DiscSpringDrawingSvg({
 }) {
   const sCount = Math.max(1, Math.min(20, Math.round(serieEmp)));
   const pCount = Math.max(1, Math.min(10, Math.round(paraleloEmp)));
-  const { svgString } = gerarSvgEmpilhamentoPrato(De, Di, t, h0, sCount, pCount, 540);
+  const { svgString } = gerarSvgEmpilhamentoPrato(De, Di, t, h0, sCount, pCount, 540, false);
 
   const handleDownload = () => {
-    const blob = new Blob([svgString], { type: "image/svg+xml;charset=utf-8" });
+    const { svgString: exportSvg } = gerarSvgEmpilhamentoPrato(De, Di, t, h0, sCount, pCount, 540, true);
+    const blob = new Blob([exportSvg], { type: "image/svg+xml;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -550,7 +556,7 @@ export function DiscSpringDrawingSvg({
         </div>
       </div>
       <div
-        className="flex justify-center overflow-auto rounded border border-slate-200 bg-white p-2 dark:border-slate-700"
+        className="flex justify-center overflow-auto rounded border border-slate-200 bg-slate-50/50 p-2 text-slate-800 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200"
         dangerouslySetInnerHTML={{ __html: svgString }}
       />
     </div>
