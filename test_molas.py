@@ -200,7 +200,8 @@ def test_tolerancias_af_al0_e_frequencia_natural():
     assert tol["A_L0_mm"] > 0.0
     assert tol["A_F2_N"] > tol["A_F1_N"] > 0.0
     assert res["frequencia_natural_Hz"] > 10.0
-    assert res["relaxacao_48h"]["relaxacao_48h_pct"] >= 0.0
+    assert res["relaxacao_48h"]["relaxacao_48h_pct"] is None
+    assert res["relaxacao_48h"]["estimativa_fora_faixa"]
     assert "aprovado_vida_infinita" in res["goodman"]
 
 

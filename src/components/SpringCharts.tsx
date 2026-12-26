@@ -35,7 +35,10 @@ export function CompressionCharts({
 
   // 2. Curva G(T)
   const gtData = Array.from({ length: 28 }, (_, i) => {
-    const T = 20 + i * 20;
+    const curva = res.material.curvaGTemp;
+    const min = curva?.length ? Math.min(...curva.map(([t]) => t)) : 20;
+    const max = curva?.length ? Math.max(...curva.map(([t]) => t)) : 560;
+    const T = min + ((max - min) * i) / 27;
     return { T, G: Math.round(shearModulus(res.material, T)) };
   });
 
@@ -87,12 +90,23 @@ export function CompressionCharts({
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={gtData} margin={{ top: 10, right: 20, left: 0, bottom: 20 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-              <XAxis dataKey="T" stroke="#94a3b8" fontSize={11} unit=" °C" />
+              <XAxis
+                dataKey="T"
+                type="number"
+                domain={["dataMin", "dataMax"]}
+                stroke="#94a3b8"
+                fontSize={11}
+                tickFormatter={(v: number) => `${Math.round(v)} °C`}
+              />
               <YAxis stroke="#94a3b8" fontSize={11} domain={["auto", "auto"]} />
-              <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155" }} />
+              <Tooltip
+                contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155" }}
+                labelFormatter={(v) => `${Math.round(Number(v))} °C`}
+                formatter={(value) => [`${Math.round(Number(value))} MPa`, "G(T)"]}
+              />
               <Legend verticalAlign="bottom" height={28} />
               <Line type="monotone" dataKey="G" name="G(T) [MPa]" stroke="#a855f7" strokeWidth={2.5} dot={false} />
-              <ReferenceDot x={res.temperatura_C} y={res.constantes.G_MPa} r={5} fill="#ef4444" stroke="#fff" />
+              {(!res.material.curvaGTemp?.length || (res.temperatura_C >= Math.min(...res.material.curvaGTemp.map(([t]) => t)) && res.temperatura_C <= Math.max(...res.material.curvaGTemp.map(([t]) => t)))) && <ReferenceDot x={res.temperatura_C} y={res.constantes.G_MPa} r={5} fill="#ef4444" stroke="#fff" />}
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -101,7 +115,7 @@ export function CompressionCharts({
       {/* Goodman */}
       <div className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70">
         <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">
-          Diagrama de Goodman (N ≥ {res.nLimiteVidaInfinita.toExponential(0)})
+          Goodman — estimativa não validada (N ≥ {res.nLimiteVidaInfinita.toExponential(0)})
         </h3>
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -126,7 +140,7 @@ export function CompressionCharts({
       </div>
 
       {/* Relaxação 48h */}
-      <div className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70">
+      {res.relaxacao48h.foraFaixa ? <div className="rounded-md border border-amber-300 p-4 text-sm text-amber-800 dark:text-amber-200">Relaxação: dados insuficientes para o material, diâmetro ou temperatura de operação.</div> : <div className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70">
         <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-200">Relaxação Térmica Estimada (48 h)</h3>
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -139,11 +153,11 @@ export function CompressionCharts({
               <Line type="monotone" dataKey="t20" name="20 °C" stroke="#38bdf8" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="t40" name="40 °C" stroke="#f59e0b" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="t80" name="80 °C" stroke="#ef4444" strokeWidth={2} dot={false} />
-              <ReferenceDot x={res.relaxacao48h.tau_MPa} y={res.relaxacao48h.relaxacao_48h_pct} r={5} fill="#a855f7" stroke="#fff" />
+              <ReferenceDot x={res.relaxacao48h.tau_MPa} y={res.relaxacao48h.relaxacao_48h_pct ?? 0} r={5} fill="#a855f7" stroke="#fff" />
             </LineChart>
           </ResponsiveContainer>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

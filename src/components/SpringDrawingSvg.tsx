@@ -68,6 +68,10 @@ export function CompressionDrawingSvg({
   const xF1 = xTri + (res.pontos.P1.F_N / fBl) * wTri;
   const xF2 = xTri + (res.pontos.P2.F_N / fBl) * wTri;
   const xFn = xTri + (res.pontos.Pn.F_N / fBl) * wTri;
+  const minGapPx = 14;
+  const pertoF2Sn = Math.abs(yLn - yL2) < minGapPx;
+  const yLabelF2 = pertoF2Sn ? Math.min(yL2, yLn) - 4 : yL2 + 4;
+  const yLabelSn = pertoF2Sn ? Math.max(yL2, yLn) + 12 : yLn + 4;
 
   return (
     <div className="rounded-md border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/70">
@@ -134,18 +138,18 @@ export function CompressionDrawingSvg({
           </>
         )}
         <line x1={xTri} y1={yL2} x2={xF2} y2={yL2} stroke="#22c55e" strokeWidth={2} />
-        <text x={xF2 + 5} y={yL2 + 4} fill="#16a34a" fontSize="10">
+        <text x={xF2 + 5} y={yLabelF2} fill="#16a34a" fontSize="10">
           F2={res.pontos.P2.F_N} N (L2={res.pontos.P2.L_mm}, s2={res.pontos.P2.s_mm})
         </text>
         <line x1={xTri} y1={yLn} x2={xFn} y2={yLn} stroke="#f59e0b" strokeWidth={1.8} />
-        <text x={xFn + 5} y={yLn + 4} fill="#fbbf24" fontSize="10">
-          Fn={res.pontos.Pn.F_N} N (Ln={g.Ln_mm})
+        <text x={xFn + 5} y={yLabelSn} fill="#fbbf24" fontSize="10">
+          Fn={res.pontos.Pn.F_N} N (Ln={g.Ln_mm.toFixed(2)}, sn={g.sn_mm.toFixed(2)})
         </text>
         <text x={xTri + 4} y={yTop - 6} fill="#94a3b8" fontSize="10.5">
           L0 = {g.L0_mm} mm
         </text>
         <text x={xTri + 4} y={yLc + 14} fill="#f87171" fontSize="10">
-          Lc = {g.Lc_mm} mm (Sa = {g.Sa_mm} mm)
+          Lbl (Lc) = {g.Lc_mm.toFixed(2)} mm (Sa = {g.Sa_mm.toFixed(2)} mm)
         </text>
 
         {/* Vista de topo (270°) */}

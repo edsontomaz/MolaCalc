@@ -4,6 +4,17 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
 
 ---
 
+## Revisão de validação — 26/12/2026
+
+- Os cálculos continuam preliminares: as tolerâncias de fio são estimadas, os limites de tensão exigem conferência e as curvas de fadiga não são validação independente.
+- Dados de relaxação fora da faixa ou sem correspondência conhecida de material passam a retornar dados insuficientes. Valores de G(T) fora da curva cadastrada são sinalizados e não apresentados no gráfico como extensão validada.
+- O limite estimado em bloco não substitui automaticamente o limite de trabalho. O cálculo TypeScript inclui estimativa de dano para espectro de ciclos; a interface aceita um bloco e a API do motor aceita múltiplos blocos.
+- A seleção de material inválido falha explicitamente e a otimização TypeScript verifica a força após arredondar dimensões.
+- Validação executada: 8 testes do motor TypeScript no Node com imports ajustados em cópia temporária, 3 testes Python unittest, compilação Python e geração de PDF. O build Next.js e a suíte pytest completa ainda exigem instalação das dependências.
+- Pendente: confrontar tabelas e critérios com as edições aplicáveis das normas, dados de materiais aprovados e medições independentes; os resultados não liberam o projeto para fabricação.
+
+---
+
 ## Estado atual (2026-12-25)
 
 - **Arquitetura Unificada 100% Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (branch `projeto-next`, sem Nexus):**

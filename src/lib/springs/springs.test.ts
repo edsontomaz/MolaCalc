@@ -139,3 +139,49 @@ test("Otimizador TS com bitola comercial", () => {
   assert.ok(Math.abs(out.resultado.pontos.P2.F_N - 1000) < 30);
   assert.equal(out.resultado.flambagem.estavel, true);
 });
+
+test("Relaxação incompatível e temperatura fora da curva ficam pendentes", () => {
+  const input = {
+    nomeProjeto: "Vapor", materialChave: "NIMONIC_90", d: 8, D: 57, n: 9.5, nt: 11.5,
+    L0: 166, s1: 20, s2: 52, tempC: 600, fabricacao: "enrolada_a_frio" as const,
+    extremidade: "fechada_retificada" as const, regime: "estatico" as const, grauDIN2095: 2 as const,
+    assentamentoNu: 0.5, fatorSeguranca: 1, classeTolFio: "auto" as const, tauAdm: 500,
+    forcaTransversalN: 0, velocidadeImpactoMs: 0, shotPeened: false, ambienteCorrosivo: false,
+  };
+  const r = calcularCompressao(input);
+  assert.equal(r.relaxacao48h.relaxacao_48h_pct, null);
+  assert.equal(r.relaxacao48h.foraFaixa, true);
+  assert.ok(r.avisos.some(a => a.includes("fora da curva")));
+  assert.ok(r.avisos.some(a => a.includes("Relaxação")));
+  assert.throws(() => calcularCompressao({ ...input, materialChave: "INEXISTENTE" }), /Material não cadastrado/);
+});
+
+test("Espectro de ciclos aplica Palmgren–Miner como estimativa e sinaliza dano", () => {
+  const input = {
+    nomeProjeto: "Vapor", materialChave: "NIMONIC_90", d: 8, D: 57, n: 9.5, nt: 11.5,
+    L0: 166, s1: 20, s2: 52, tempC: 500, fabricacao: "enrolada_a_frio" as const,
+    extremidade: "fechada_retificada" as const, regime: "estatico" as const, grauDIN2095: 2 as const,
+    assentamentoNu: 0.5, fatorSeguranca: 1, classeTolFio: "auto" as const, tauAdm: 500,
+    forcaTransversalN: 0, velocidadeImpactoMs: 0, shotPeened: false, ambienteCorrosivo: false,
+    espectroCiclos: [[150, 750, 100000]] as Array<[number, number, number]>,
+  };
+  const r = calcularCompressao(input);
+  assert.equal(r.palmgrenMiner?.dano_total_D, 2.3252);
+  assert.equal(r.palmgrenMiner?.aprovado, false);
+  assert.ok(r.alertas.some(a => a.includes("Palmgren")));
+  assert.throws(() => calcularCompressao({ ...input, espectroCiclos: [[500, 100, 1]] }), /Espectro inválido/);
+});
+
+test("Limite calculado para bloco não substitui automaticamente limite de trabalho", () => {
+  const input = {
+    nomeProjeto: "Rm", materialChave: "EN_10270_1_SH", d: 5, D: 40, n: 6,
+    L0: 90, s1: 0, s2: 20, tempC: 20, fabricacao: "enrolada_a_frio" as const,
+    extremidade: "fechada_retificada" as const, regime: "estatico" as const, grauDIN2095: 2 as const,
+    assentamentoNu: 0.5, fatorSeguranca: 1, classeTolFio: "auto" as const, rmMpa: 1600,
+    forcaTransversalN: 0, velocidadeImpactoMs: 0, shotPeened: false, ambienteCorrosivo: false,
+  };
+  const r = calcularCompressao(input);
+  assert.equal(r.tauCZulMPa, 896);
+  assert.equal(r.tauAdmMPa, 885.87);
+  assert.ok(r.avisos.some(a => a.includes("condição em bloco")));
+});

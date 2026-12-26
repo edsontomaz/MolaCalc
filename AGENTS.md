@@ -3,6 +3,22 @@
 ##
 REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
 
+- 2026-12-26 — Adição de resolverToleranciaFio (EN 10218-2 / DIN 2076 C / manual), verificarTensoesSeparadas (estático/dinâmico/bloco) e severidade separada de alertas de curso (sn amarelo vs. sc vermelho) em src/lib/springs/engine.ts e src/app/page.tsx — projeto-next — npx tsc --noEmit + npm test
+
+- 2026-12-26 — Adição das tabelas dinâmicas por temperatura (F1/F2/Fn/Fbl~ com tolerâncias e G/τi/τikn/C) com break-inside-avoid na aba Compressão em src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-26 — Correção visual de sobreposição dos rótulos F2/sn no SVG de compressão e formatação inteira do eixo X/tooltip em G(T) em src/components/SpringDrawingSvg.tsx e src/components/SpringCharts.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-26 — Correção do curso de operação para s_op = s1 + h (alerta crítico de bloco sc/Lbl) e inclusão de overrides opcionais d_max e Sa manuais (DIN 2089 / desenhos legados) em src/lib/springs/engine.ts e src/app/page.tsx — projeto-next — npx tsc --noEmit + npm test
+
+- 2026-12-26 — Exibição explícita de Ln (comp. mín. admissível) e Lbl / Lc (comp. sólido/bloco) nos KPIs de Compressão e no desenho técnico SVG em src/app/page.tsx e src/components/SpringDrawingSvg.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-26 — Adição do campo independente "Curso de operação h [mm]" (s_op = s2 + h, L_op, F_op, τk_op e alerta de excesso sobre sn) na aba Compressão em src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-26 — Renomeação dos rótulos "Curso h [mm] (s2 - s1)" para "Curso [mm] (s2 - s1)" e "Curso útil h (s2 - s1)" para "Curso (s2 - s1)" em src/app/page.tsx — projeto-next — npx tsc --noEmit (exit 0)
+
+- 2026-12-26 — Alinhamento dos motores Python/TypeScript: dano por espectro, material inválido, avisos de dados insuficientes, separação do limite em bloco, resultado preliminar e testes — correcao-validacao-molas — Node 8 testes, unittest 3 testes, PDF e compileall; build Next.js pendente por dependências indisponíveis
+
 - 2026-12-25 — Adaptação do Desenho Técnico SVG da Mola Prato (DiscSpringDrawingSvg) ao modo escuro (fundo transparente/slate-950 e contraste ajustado, preservando fundo branco apenas no download .svg) em src/components/SpringDrawingSvg.tsx — projeto-next — npx tsc --noEmit (exit 0)
 
 - 2026-12-25 — Atualização de Andamento.md consolidando todas as entregas da branch projeto-next (desenhos SVG e gráficos Recharts dos 4 tipos, empilhamento dinâmico e simulador de Mola Prato, menu separado, layout de 2 colunas e otimizadores TS/Python para os 4 tipos) — projeto-next — revisão direta

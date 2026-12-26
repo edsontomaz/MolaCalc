@@ -186,7 +186,7 @@ def gerar_ficha_tecnica_pdf(
         ["Tensão admissível (τ adm)", f"{res['tau_adm_MPa']} MPa", "Referência de projeto para o regime selecionado"],
         ["Flambagem (ν·L0/D)", f"{fl['lambda_nu']} (ν = {fl['nu']})", f"sK = {sk_texto} | Estável: {'Sim' if fl['estavel'] else 'Não'}"],
         ["Frequência natural (fe)", f"{res['frequencia_natural_Hz']:.2f} Hz", "1ª ordem — EN 13906-1 Eq. (20)"],
-        ["Relaxação estimada (48 h)", f"≈ {res['relaxacao_48h']['relaxacao_48h_pct']:.2f} %", res["relaxacao_48h"].get("fonte", "Indicativa (ref. EN 13906-1 Anexo A)")],
+        ["Relaxação estimada (48 h)", ("Dados insuficientes" if res["relaxacao_48h"]["estimativa_fora_faixa"] else f"≈ {res['relaxacao_48h']['relaxacao_48h_pct']:.2f} %"), ("Sem curva aplicável" if res["relaxacao_48h"]["estimativa_fora_faixa"] else res["relaxacao_48h"]["fonte"])],
         ["Tolerância diâmetro (A_D)", f"± {tol['A_D_mm']:.2f} mm" if tol.get("A_D_mm") is not None else "fora faixa (0,63–200 mm)", "EN 15800 Tabela 3"],
         ["Pressão de retífica (R/d)", f"{res['retifica_EN15800']['R_sobre_d_N_mm2']:.4f} N/mm²", res["retifica_EN15800"]["status"]],
         ["De / Di / L0 na temp.", f"{res['dilatacao_termica']['De_T_mm']:.2f} / {res['dilatacao_termica']['Di_T_mm']:.2f} / {res['dilatacao_termica']['L0_T_mm']:.2f} mm", f"ΔT = {res['dilatacao_termica']['delta_T_C']:.1f} °C"],
@@ -212,10 +212,13 @@ def gerar_ficha_tecnica_pdf(
     else:
         elementos.append(
             Paragraph(
-                "• <b>APROVADA:</b> todos os critérios verificados (índice w, espiras ativas, tensão nominal, curso seguro e flambagem) foram atendidos.",
+                "• Nenhum limite implementado foi excedido; o projeto requer validação técnica.",
                 texto_style,
             )
         )
+
+    for aviso in res["avisos"]:
+        elementos.append(Paragraph(f"• <b>[VALIDAÇÃO PENDENTE]</b> {aviso}", texto_style))
 
     # 5. Gráficos embutidos
     elementos.append(Paragraph("5. Gráficos de Desempenho", subtitulo_style))
@@ -307,7 +310,7 @@ def _montar_pdf_generico(
         for a in alertas:
             elems.append(Paragraph(f"• <b>[ALERTA]</b> {a}", n_style))
     else:
-        elems.append(Paragraph("• <b>APROVADA:</b> critérios verificados atendidos.", n_style))
+        elems.append(Paragraph("• Nenhum limite implementado foi excedido; o projeto requer validação técnica.", n_style))
 
     elems.append(Paragraph("4. Curva de Desempenho", s_style))
     elems.append(Image(_fig_para_bytes_png(fig_curva), width=140 * mm, height=82 * mm))

@@ -45,6 +45,9 @@ def plotar_forca_deflexao(calc: CalculadoraMolaCompressao) -> Figure:
 
 def plotar_modulo_temperatura(calc: CalculadoraMolaCompressao, t_min: float = 20.0, t_max: float = 550.0) -> Figure:
     mat = calc.inp.material
+    if mat.curva_g_temp:
+        t_min = max(t_min, min(t for t, _ in mat.curva_g_temp))
+        t_max = min(t_max, max(t for t, _ in mat.curva_g_temp))
     temps = np.linspace(t_min, t_max, 120)
     g_vals = [mat.shear_modulus(float(t)) for t in temps]
 
@@ -53,7 +56,8 @@ def plotar_modulo_temperatura(calc: CalculadoraMolaCompressao, t_min: float = 20
 
     fig, ax = plt.subplots(figsize=(6.5, 4.0))
     ax.plot(temps, g_vals, color="#9467bd", lw=2.2, label=f"G(T) — {mat.nome}")
-    ax.scatter([t_op], [g_op], color="#d62728", zorder=5, s=60, label=f"Operação: {t_op:.0f} °C ({g_op:.0f} MPa)")
+    if not mat.curva_g_temp or t_min <= t_op <= t_max:
+        ax.scatter([t_op], [g_op], color="#d62728", zorder=5, s=60, label=f"Operação: {t_op:.0f} °C ({g_op:.0f} MPa)")
 
     ax.set_title("Queda do Módulo de Cisalhamento G(T)")
     ax.set_xlabel("Temperatura T [°C]")
@@ -142,7 +146,7 @@ def plotar_diagrama_goodman(calc: CalculadoraMolaCompressao) -> Figure:
     ax.scatter([gm["tau_kU_MPa"]], [gm["tau_kO_MPa"]], color=cor_pt, s=75, zorder=5,
                label=f"Operação (τkU={gm['tau_kU_MPa']:.0f}, τkO={gm['tau_kO_MPa']:.0f} MPa)")
 
-    ax.set_title(f"Diagrama de Goodman (ref. d={calc.inp.d:.1f} mm)")
+    ax.set_title(f"Goodman — estimativa não validada (d={calc.inp.d:.1f} mm)")
     ax.set_xlabel("Tensão mínima corrigida τkU [MPa]")
     ax.set_ylabel("Tensão máxima corrigida τkO [MPa]")
     ax.set_xlim(0, max(ymax * 1.1, gm["tau_kU_MPa"] * 1.15))
@@ -159,6 +163,10 @@ def plotar_relaxacao_termica(calc: CalculadoraMolaCompressao) -> Figure:
     taus = np.linspace(200.0, tau_max, 120)
 
     fig, ax = plt.subplots(figsize=(6.5, 4.2))
+    if res["relaxacao_48h"]["estimativa_fora_faixa"]:
+        ax.text(0.5, 0.5, "Dados insuficientes para relaxação\nna condição de operação", ha="center", va="center", transform=ax.transAxes)
+        ax.set_axis_off()
+        return fig
     for temp, cor in ((20.0, "#1f77b4"), (40.0, "#ff7f0e"), (80.0, "#d62728")):
         ys = [calc.estimar_relaxacao_48h_pct(float(t), temp)["relaxacao_48h_pct"] for t in taus]
         ax.plot(taus, ys, color=cor, lw=2.0, label=f"48 h — {int(temp)} °C")

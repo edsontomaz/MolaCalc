@@ -1,11 +1,123 @@
-import { BANCO_MATERIAIS, MaterialMola, shearModulus, youngModulus } from "./materials";
+import { MaterialMola, obterMaterial, temperaturaForaCurva, shearModulus, youngModulus } from "./materials";
 
 export type TipoFabricacao = "enrolada_a_frio" | "enrolada_a_quente";
 export type TipoExtremidade = "fechada_retificada" | "fechada_nao_retificada";
 export type RegimeCarga = "estatico" | "dinamico";
 export type GrauDIN2095 = 1 | 2 | 3;
-export type ClasseToleranciaFio = "auto" | "T3" | "T4" | "T5";
+export type ClasseToleranciaFio = "auto" | "T3" | "T4" | "T5" | "DIN_2076_C";
 export type SerieMolaPrato = "A" | "B" | "C";
+export type OrigemTolFio = "EN_10218_2_AUTO" | "EN_10218_2_T3" | "EN_10218_2_T4" | "EN_10218_2_T5" | "DIN_2076_C" | "MANUAL";
+
+export interface ToleranciaFioResult {
+  classe: string;
+  origem: OrigemTolFio;
+  tolMm: number;
+  dMinMm: number;
+  dMaxMm: number;
+  validada: boolean;
+}
+
+const TABELA_DIN_2076_C: Array<{ dMaxFaixa: number; tolMm: number }> = [
+  { dMaxFaixa: 1.0, tolMm: 0.01 },
+  { dMaxFaixa: 2.0, tolMm: 0.015 },
+  { dMaxFaixa: 3.0, tolMm: 0.02 },
+  { dMaxFaixa: 4.5, tolMm: 0.025 },
+  { dMaxFaixa: 6.0, tolMm: 0.03 },
+  { dMaxFaixa: 10.0, tolMm: 0.04 },
+  { dMaxFaixa: 16.0, tolMm: 0.05 },
+];
+
+export function resolverToleranciaFio(
+  dMm: number,
+  modo: "AUTO" | "T3" | "T4" | "T5" | "DIN_2076_C" = "AUTO",
+  dMaxOverride?: number
+): ToleranciaFioResult {
+  if (dMaxOverride && dMaxOverride > 0) {
+    return {
+      classe: "Manual / Certificado",
+      origem: "MANUAL",
+      tolMm: Number((dMaxOverride - dMm).toFixed(4)),
+      dMinMm: Number((2 * dMm - dMaxOverride).toFixed(4)),
+      dMaxMm: Number(dMaxOverride.toFixed(4)),
+      validada: true,
+    };
+  }
+
+  if (modo === "DIN_2076_C") {
+    const faixa = TABELA_DIN_2076_C.find((f) => dMm <= f.dMaxFaixa);
+    const tol = faixa ? faixa.tolMm : 0.04 * dMm;
+    return {
+      classe: "DIN 2076 C",
+      origem: "DIN_2076_C",
+      tolMm: tol,
+      dMinMm: Number((dMm - tol).toFixed(4)),
+      dMaxMm: Number((dMm + tol).toFixed(4)),
+      validada: Boolean(faixa),
+    };
+  }
+
+  const classe = modo === "AUTO" ? (dMm <= 0.8 ? "T5" : dMm <= 10 ? "T4" : "T3") : modo;
+  const fator = classe === "T5" ? 0.01 : classe === "T4" ? 0.015 : 0.021;
+  const tol = Number((fator * dMm).toFixed(4));
+
+  return {
+    classe: `EN 10218-2 (${classe})`,
+    origem: `EN_10218_2_${classe}` as OrigemTolFio,
+    tolMm: tol,
+    dMinMm: Number((dMm - tol).toFixed(4)),
+    dMaxMm: Number((dMm + tol).toFixed(4)),
+    validada: false,
+  };
+}
+
+export interface VerificacaoTensoes {
+  estaticoOk: boolean | null;
+  dinamicoOk: boolean | null;
+  blocoOk: boolean | null;
+  tauC: number;
+  tauCZul: number | null;
+  tauKh: number;
+  statusResumo: "APROVADO" | "REPROVADO" | "PENDENTE_DADOS";
+}
+
+export function verificarTensoesSeparadas(params: {
+  regime: "ESTATICO" | "QUASE_ESTATICO" | "DINAMICO";
+  fabricacao: "FRIO" | "QUENTE";
+  tau2: number;
+  tauK1: number;
+  tauK2: number;
+  tauC: number;
+  tauAdmRef: number | null;
+  tauCZul: number | null;
+  limiteFadigaOk: boolean | null;
+  fsAlvo: number;
+}): VerificacaoTensoes {
+  const { regime, tau2, tauK1, tauK2, tauC, tauAdmRef, tauCZul, limiteFadigaOk, fsAlvo } = params;
+  const tauKh = Number((tauK2 - tauK1).toFixed(2));
+  const fs = Math.max(fsAlvo, 1);
+
+  const estaticoOk =
+    regime !== "DINAMICO" && tauAdmRef != null ? tau2 <= tauAdmRef / fs : null;
+
+  const dinamicoOk = regime === "DINAMICO" ? limiteFadigaOk : null;
+  const blocoOk = tauCZul != null ? tauC <= tauCZul : null;
+
+  const reprovado = estaticoOk === false || dinamicoOk === false || blocoOk === false;
+  const pendente =
+    blocoOk === null ||
+    (regime === "DINAMICO" && dinamicoOk === null) ||
+    (regime !== "DINAMICO" && estaticoOk === null);
+
+  return {
+    estaticoOk,
+    dinamicoOk,
+    blocoOk,
+    tauC: Number(tauC.toFixed(2)),
+    tauCZul: tauCZul != null ? Number(tauCZul.toFixed(2)) : null,
+    tauKh,
+    statusResumo: reprovado ? "REPROVADO" : pendente ? "PENDENTE_DADOS" : "APROVADO",
+  };
+}
 
 export const FATOR_Q_DIN2095: Record<GrauDIN2095, number> = {
   1: 0.63,
@@ -19,6 +131,16 @@ const round = (v: number, dec = 2) => {
 };
 
 export function toleranciaFioEN10218_2(dMm: number, classe: ClasseToleranciaFio = "auto") {
+  if (classe === "DIN_2076_C") {
+    const r = resolverToleranciaFio(dMm, "DIN_2076_C");
+    return {
+      classe: r.classe,
+      tol_mm: r.tolMm,
+      d_min_mm: r.dMinMm,
+      d_max_mm: r.dMaxMm,
+      ovalizacao_max_mm: r.tolMm,
+    };
+  }
   let classeEff: "T3" | "T4" | "T5";
   if (classe === "auto") {
     classeEff = dMm <= 0.8 ? "T5" : dMm <= 10.0 ? "T4" : "T3";
@@ -98,6 +220,8 @@ export interface MolaCompressaoInput {
   s2: number;
   nt?: number | null;
   dMax?: number | null;
+  dMaxOverride?: number | null;
+  saOverride?: number | null;
   tauAdm?: number | null;
   fabricacao: TipoFabricacao;
   extremidade: TipoExtremidade;
@@ -184,7 +308,7 @@ export interface MolaCompressaoResult {
   retifica: { R_sobre_d_N_mm2: number; status: string };
   dilatacao: { alpha_1_C: number; delta_T_C: number; L0_T_mm: number; De_T_mm: number; Di_T_mm: number };
   frequenciaNaturalHz: number;
-  relaxacao48h: { relaxacao_48h_pct: number; tau_MPa: number; temperatura_C: number; fonte: string; foraFaixa: boolean };
+  relaxacao48h: { relaxacao_48h_pct: number | null; tau_MPa: number; temperatura_C: number; fonte: string; foraFaixa: boolean };
   goodman: {
     tau_kU_MPa: number;
     tau_kO_MPa: number;
@@ -214,7 +338,10 @@ export interface MolaCompressaoResult {
   origemTauCZul: string;
   fsAlvo: number;
   fsReal: number | null;
+  verificacaoTensoes: VerificacaoTensoes;
   alertas: string[];
+  avisos: string[];
+  palmgrenMiner: { dano_total_D: number; aprovado: boolean; blocos: Array<{ tau_kU: number; tau_kO: number; n_ciclos: number; N_estimado: number | null; dano_parcial: number }> } | null;
 }
 
 export function estimarRelaxacao48h(
@@ -278,7 +405,17 @@ export function estimarRelaxacao48h(
       tempC
     );
     fonte = "EN 13906-1 Fig. 9 (EN 10089 a quente)";
-    foraFaixa = tempC > 80;
+    foraFaixa = tempC < 20 || tempC > 80 || !mat.norma.includes("EN 10089") || tauMpa < 450 || tauMpa > 800;
+  } else if (mat.nome.toUpperCase().includes("CRV") || mat.nome.toUpperCase().includes("51CRV4")) {
+    pct = interpT({
+      20: [[300, 0.3], [500, 1.0], [700, 2.2], [850, 3.5]],
+      80: [[300, 0.5], [500, 1.8], [700, 4.5], [850, 7.3]],
+      120: [[300, 0.7], [500, 2.2], [700, 5.6], [850, 9.2]],
+      160: [[300, 1.0], [500, 2.9], [700, 7.0], [800, 11.0]],
+      200: [[300, 1.5], [500, 4.3], [650, 8.5], [720, 11.5]],
+    }, tempC);
+    fonte = "EN 13906-1 Fig. A.4 (CrV, ref. d=3 mm)";
+    foraFaixa = tempC < 20 || tempC > 200 || tauMpa < 300 || tauMpa > 720;
   } else {
     const c1: Record<number, Array<[number, number]>> = {
       20: [
@@ -323,11 +460,11 @@ export function estimarRelaxacao48h(
     const fd = (Math.max(1, Math.min(6, d)) - 1) / 5;
     pct = (1 - fd) * interpT(c1, tempC) + fd * interpT(c6, tempC);
     fonte = "EN 13906-1 Fig. A.2 (ref. EN 10270-2 VDC/FDC)";
-    foraFaixa = tempC > 80 || d < 1 || d > 6;
+    foraFaixa = tempC < 20 || tempC > 80 || d < 1 || d > 6 || !mat.norma.includes("EN 10270-2") || tauMpa < 400 || tauMpa > 750;
   }
 
   return {
-    relaxacao_48h_pct: round(pct, 2),
+    relaxacao_48h_pct: foraFaixa ? null : round(pct, 2),
     tau_MPa: round(tauMpa, 2),
     temperatura_C: round(tempC, 1),
     fonte,
@@ -336,7 +473,7 @@ export function estimarRelaxacao48h(
 }
 
 export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResult {
-  const mat = BANCO_MATERIAIS[inp.materialChave] ?? BANCO_MATERIAIS.EN_10270_1_SH;
+  const mat = obterMaterial(inp.materialChave);
   const { d, D, n, L0 } = inp;
   const De = D + d;
   const Di = D - d;
@@ -358,12 +495,27 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
   const kWahl = (4 * w - 1) / (4 * w - 4) + 0.615 / w;
   const R = (G * d ** 4) / (8 * D ** 3 * n);
 
-  const tolFioBase = toleranciaFioEN10218_2(d, inp.classeTolFio);
-  const dMax = inp.dMax && inp.dMax > 0 ? inp.dMax : tolFioBase.d_max_mm;
+  const modoTol = inp.classeTolFio === "auto" ? "AUTO" : inp.classeTolFio;
+  const dMaxManualVal =
+    inp.dMaxOverride && inp.dMaxOverride > 0
+      ? inp.dMaxOverride
+      : inp.dMax && inp.dMax > 0
+        ? inp.dMax
+        : undefined;
+  const tolFioRes = resolverToleranciaFio(d, modoTol, dMaxManualVal);
+  const dMax = tolFioRes.dMaxMm;
   const tolFio = {
-    ...tolFioBase,
-    d_max_mm: round(dMax, 4),
-    origem_d_max: inp.dMax && inp.dMax > 0 ? "manual" : `EN 10218-2 (${tolFioBase.classe})`,
+    classe: tolFioRes.classe,
+    tol_mm: tolFioRes.tolMm,
+    d_min_mm: tolFioRes.dMinMm,
+    d_max_mm: tolFioRes.dMaxMm,
+    ovalizacao_max_mm: tolFioRes.tolMm,
+    origem_d_max:
+      tolFioRes.origem === "MANUAL"
+        ? "manual"
+        : tolFioRes.validada
+          ? tolFioRes.classe
+          : `estimativa (${tolFioRes.classe}); requer confirmação`,
   };
 
   const Lc =
@@ -375,13 +527,14 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
         ? (nt - 0.3) * dMax
         : (nt + 1.1) * dMax;
 
-  let Sa =
+  let saCalculadoNorma =
     inp.fabricacao === "enrolada_a_frio"
       ? n * (0.0015 * (D ** 2 / d) + 0.1 * d)
       : 0.02 * n * (D + d);
   if (inp.regime === "dinamico") {
-    Sa *= inp.fabricacao === "enrolada_a_frio" ? 1.5 : 2.0;
+    saCalculadoNorma *= inp.fabricacao === "enrolada_a_frio" ? 1.5 : 2.0;
   }
+  const Sa = inp.saOverride && inp.saOverride > 0 ? inp.saOverride : saCalculadoNorma;
 
   const Ln = Lc + Sa;
   const sc = L0 - Lc;
@@ -443,7 +596,7 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
   }
 
   const tauAdmBase =
-    inp.tauAdm && inp.tauAdm > 0 ? inp.tauAdm : tauCZul !== null ? tauCZul : mat.tauAdmPadrao;
+    inp.tauAdm && inp.tauAdm > 0 ? inp.tauAdm : mat.tauAdmPadrao;
   const fsAlvo = Math.max(inp.fatorSeguranca, 1.0);
   const tauAdmEfetivo = tauAdmBase / fsAlvo;
   const fsReal = P2.tau_MPa > 0 ? round(tauAdmBase / P2.tau_MPa, 2) : null;
@@ -471,10 +624,54 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
   const limSup = tauKU <= tauKUJoelho ? tauKO0 + 0.85 * tauKU : tauKOMax;
   const aprovadoGoodman = tauKU >= 0 && tauKO <= limSup && tauKU <= tauKOMax;
 
+  // Estimativa simplificada: mesmos pressupostos do Python; não constitui validação de vida.
+  const nLimite = inp.fabricacao === "enrolada_a_quente" ? 2_000_000 : 10_000_000;
+  let palmgrenMiner: MolaCompressaoResult["palmgrenMiner"] = null;
+  if (inp.espectroCiclos?.length) {
+    let dano = 0;
+    const blocos = inp.espectroCiclos.map(([u, o, ciclos]) => {
+      if (![u, o, ciclos].every(Number.isFinite) || u < 0 || o < u || ciclos < 0)
+        throw new Error("Espectro inválido: use tensões não negativas, máxima ≥ mínima e ciclos não negativos.");
+      const limite = u <= tauKUJoelho ? tauKO0 + 0.85 * u : tauKOMax;
+      const amplitudeLimite = Math.max(limite - u, 1);
+      const amplitude = Math.max(o - u, 0);
+      const nAdmissivel = amplitude <= amplitudeLimite ? null : Math.max(1, nLimite * (amplitudeLimite / amplitude) ** 9);
+      const parcial = nAdmissivel === null ? 0 : ciclos / nAdmissivel;
+      dano += parcial;
+      return { tau_kU: u, tau_kO: o, n_ciclos: ciclos, N_estimado: nAdmissivel === null ? null : Math.round(nAdmissivel), dano_parcial: round(parcial, 4) };
+    });
+    palmgrenMiner = { dano_total_D: round(dano, 4), aprovado: dano < 1, blocos };
+  }
+
+  const verificacaoTensoes = verificarTensoesSeparadas({
+    regime: inp.regime === "dinamico" ? "DINAMICO" : "ESTATICO",
+    fabricacao: inp.fabricacao === "enrolada_a_quente" ? "QUENTE" : "FRIO",
+    tau2: P2.tau_MPa,
+    tauK1: P1.tau_k_MPa,
+    tauK2: P2.tau_k_MPa,
+    tauC: Pbl.tau_MPa,
+    tauAdmRef: inp.tauAdm && inp.tauAdm > 0 ? inp.tauAdm : null,
+    tauCZul,
+    limiteFadigaOk: inp.regime === "dinamico" ? aprovadoGoodman : null,
+    fsAlvo,
+  });
+
   // Retífica EN 15800 §5.2
   const pressaoRetifica = R / d;
   let retificaStatus = "OK";
   const alertas: string[] = [];
+  const avisos: string[] = [];
+  if (!tolFioRes.validada) {
+    avisos.push("Tolerância do fio estimada por fatores: confirme a tabela aplicável e o diâmetro máximo com a especificação do fio.");
+  }
+  if (verificacaoTensoes.statusResumo === "PENDENTE_DADOS") {
+    avisos.push("Tensão nominal comparada a limite de referência: valide separadamente o critério de trabalho, a tensão corrigida e a condição em bloco.");
+  }
+  avisos.push("Goodman e Palmgren–Miner são estimativas simplificadas; não comprovam vida útil ou conformidade sem dados de fadiga do material e validação.");
+  if (temperaturaForaCurva(mat, inp.tempC)) avisos.push("Temperatura fora da curva G(T): valor de extremidade mantido apenas para estimativa; forneça dados do material para validar.");
+  if (relax.foraFaixa) avisos.push("Relaxação: dados insuficientes para o material, temperatura ou diâmetro; a estimativa não é aplicável.");
+  if (!mat.curvaGTemp?.length && inp.tempC !== 20) avisos.push("G(T) usa aproximação linear sem faixa de validade documentada: confirme os dados do material.");
+  if (palmgrenMiner && !palmgrenMiner.aprovado) alertas.push(`Dano acumulado estimado Palmgren–Miner D = ${palmgrenMiner.dano_total_D} ≥ 1; requer avaliação de fadiga.`);
 
   if (w < 4 || w > 20) alertas.push(`Índice w=${w.toFixed(2)} fora da faixa recomendada DIN 2095 (4 a 20).`);
   if (n < 2) alertas.push(`Espiras ativas n=${n} abaixo do mínimo DIN 2095 (n >= 2).`);
@@ -646,8 +843,18 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
     origemTauCZul,
     fsAlvo: round(fsAlvo, 2),
     fsReal,
+    verificacaoTensoes,
+    palmgrenMiner,
+    avisos,
     alertas,
   };
+}
+
+function avisosMaterial(mat: MaterialMola, tempC: number): string[] {
+  const avisos = ["Resultado preliminar: confirme material, propriedades e critérios de projeto aplicáveis."];
+  if (temperaturaForaCurva(mat, tempC)) avisos.push("Temperatura fora da curva G(T): valor de extremidade usado apenas como estimativa.");
+  if (!mat.curvaGTemp?.length && tempC !== 20) avisos.push("Propriedades térmicas usam aproximação linear sem faixa de validade documentada.");
+  return avisos;
 }
 
 // --- Tração (EN 13906-2) ---
@@ -662,7 +869,7 @@ export function calcularTracao(inp: {
   sTrabalho: number;
   tempC: number;
 }) {
-  const mat = BANCO_MATERIAIS[inp.materialChave] ?? BANCO_MATERIAIS.EN_10270_1_SH;
+  const mat = obterMaterial(inp.materialChave);
   const w = inp.D / inp.d;
   const G = shearModulus(mat, inp.tempC);
   const k = (w + 0.5) / (w - 0.75);
@@ -679,6 +886,7 @@ export function calcularTracao(inp: {
     tipo: "Tração",
     projeto: inp.nomeProjeto,
     material: mat.nome,
+    avisos: avisosMaterial(mat, inp.tempC),
     G_MPa: round(G, 1),
     R_N_mm: round(R, 3),
     w: round(w, 3),
@@ -704,7 +912,7 @@ export function calcularTorcao(inp: {
   bracoMm: number;
   tempC: number;
 }) {
-  const mat = BANCO_MATERIAIS[inp.materialChave] ?? BANCO_MATERIAIS.EN_10270_1_SH;
+  const mat = obterMaterial(inp.materialChave);
   const w = inp.D / inp.d;
   const E = youngModulus(mat, inp.tempC);
   const Rrad = (E * inp.d ** 4) / (64 * inp.D * inp.n);
@@ -722,6 +930,7 @@ export function calcularTorcao(inp: {
     tipo: "Torção",
     projeto: inp.nomeProjeto,
     material: mat.nome,
+    avisos: avisosMaterial(mat, inp.tempC),
     E_MPa: round(E, 1),
     R_Nmm_grau: round(Rgrau, 3),
     w: round(w, 3),
@@ -748,7 +957,7 @@ export function calcularPrato(inp: {
   tempC: number;
   serieNorma: SerieMolaPrato;
 }) {
-  const mat = BANCO_MATERIAIS[inp.materialChave] ?? BANCO_MATERIAIS.EN_10270_1_SH;
+  const mat = obterMaterial(inp.materialChave);
   const E = youngModulus(mat, inp.tempC);
   const delta = inp.De / inp.Di;
   const lnD = Math.log(delta);
@@ -792,6 +1001,7 @@ export function calcularPrato(inp: {
     tipo: "Mola Prato (Belleville)",
     projeto: inp.nomeProjeto,
     material: mat.nome,
+    avisos: avisosMaterial(mat, inp.tempC),
     serie: inp.serieNorma,
     razao_h0_t: round(razao, 3),
     perfil_curva: perfilCurva,

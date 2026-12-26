@@ -97,6 +97,9 @@ def plotly_modulo_temperatura(
     t_max: float = 550.0,
 ) -> go.Figure:
     mat = calc.inp.material
+    if mat.curva_g_temp:
+        t_min = max(t_min, min(t for t, _ in mat.curva_g_temp))
+        t_max = min(t_max, max(t for t, _ in mat.curva_g_temp))
     temps = np.linspace(t_min, t_max, 150)
     g_vals = [mat.shear_modulus(float(t)) for t in temps]
     queda_pct = [(g / mat.g_20 - 1.0) * 100.0 for g in g_vals]
@@ -122,7 +125,10 @@ def plotly_modulo_temperatura(
         )
     )
 
-    fig.add_trace(
+    if mat.curva_g_temp and not (t_min <= t_op <= t_max):
+        fig.add_annotation(text="Temperatura de operação fora da curva cadastrada", x=0.5, y=1, xref="paper", yref="paper", showarrow=False)
+    else:
+        fig.add_trace(
         go.Scatter(
             x=[t_op],
             y=[g_op],
@@ -244,7 +250,7 @@ def plotly_diagrama_goodman(calc: CalculadoraMolaCompressao) -> go.Figure:
     ymax = gm["tau_kO_max_MPa"]
 
     cor_pt = "#2ca02c" if gm["aprovado_vida_infinita"] else "#d62728"
-    status = "Aprovada (vida infinita)" if gm["aprovado_vida_infinita"] else "Fora do envelope"
+    status = "Dentro do envelope estimado (não validado)" if gm["aprovado_vida_infinita"] else "Fora do envelope"
 
     fig = go.Figure()
     fig.add_trace(
@@ -313,6 +319,9 @@ def plotly_relaxacao_termica(calc: CalculadoraMolaCompressao) -> go.Figure:
     taus = np.linspace(200.0, tau_max, 120)
 
     fig = go.Figure()
+    if res["relaxacao_48h"]["estimativa_fora_faixa"]:
+        fig.add_annotation(text="Dados insuficientes para relaxação na condição de operação", x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False)
+        return fig
     for temp, cor in ((20.0, "#1f77b4"), (40.0, "#ff7f0e"), (80.0, "#d62728")):
         ys = [calc.estimar_relaxacao_48h_pct(float(t), temp)["relaxacao_48h_pct"] for t in taus]
         fig.add_trace(

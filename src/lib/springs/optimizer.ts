@@ -1,4 +1,4 @@
-import { BANCO_MATERIAIS, shearModulus, youngModulus } from "./materials";
+import { obterMaterial, shearModulus, youngModulus } from "./materials";
 import {
   calcularCompressao,
   calcularPrato,
@@ -33,7 +33,8 @@ export function otimizarMolaCompressaoTS(params: {
   fatorSeguranca: number;
   usarBitolaComercial: boolean;
 }): OtimizacaoOutput | null {
-  const mat = BANCO_MATERIAIS[params.materialChave] ?? BANCO_MATERIAIS.NIMONIC_90;
+  const mat = obterMaterial(params.materialChave);
+  if (!Number.isFinite(params.F2Alvo) || !Number.isFinite(params.s2) || params.F2Alvo <= 0 || params.s2 <= 0) return null;
   const G = shearModulus(mat, params.tempC);
   const dList = params.usarBitolaComercial
     ? BITOLAS_COMERCIAIS_MM
@@ -80,7 +81,8 @@ export function otimizarMolaCompressaoTS(params: {
         ambienteCorrosivo: false,
       });
 
-      if (res.alertas.length > 0) continue;
+      // Arredondamento de D e n muda a força: verificar novamente o alvo.
+      if (res.alertas.length > 0 || Math.abs(res.pontos.P2.F_N - params.F2Alvo) > Math.abs(params.F2Alvo) * 0.01) continue;
       const metrica = params.objetivo === "massa" ? res.massa_kg : res.pontos.P2.tau_MPa;
       if (metrica < melhorScore) {
         melhorScore = metrica;
@@ -125,7 +127,7 @@ export function otimizarMolaTracaoTS(params: {
   fatorSeguranca: number;
   usarBitolaComercial: boolean;
 }): OtimizacaoTracaoOutput | null {
-  const mat = BANCO_MATERIAIS[params.materialChave] ?? BANCO_MATERIAIS.EN_10270_2_VD;
+  const mat = obterMaterial(params.materialChave);
   const G = shearModulus(mat, params.tempC);
   const tauLim = mat.tauAdmPadrao / Math.max(params.fatorSeguranca, 1.0);
   const RAlvo = (params.FmaxAlvoN - params.F0N) / Math.max(params.sTrabalhoMm, 1e-6);
@@ -201,7 +203,7 @@ export function otimizarMolaTorcaoTS(params: {
   fatorSeguranca: number;
   usarBitolaComercial: boolean;
 }): OtimizacaoTorcaoOutput | null {
-  const mat = BANCO_MATERIAIS[params.materialChave] ?? BANCO_MATERIAIS.EN_10270_2_VD;
+  const mat = obterMaterial(params.materialChave);
   const E = youngModulus(mat, params.tempC);
   const sigmaLim = mat.sigmaAdmPadrao / Math.max(params.fatorSeguranca, 1.0);
   const angRad = (Math.max(params.anguloGraus, 1e-3) * Math.PI) / 180;

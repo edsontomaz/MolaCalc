@@ -365,7 +365,7 @@ class CalculadoraMolaCompressao:
             tol_fio["d_max_mm"] = round(self.inp.d_max, 4)
             tol_fio["origem_d_max"] = "manual"
         else:
-            tol_fio["origem_d_max"] = f"EN 10218-2 ({tol_fio['classe']})"
+            tol_fio["origem_d_max"] = f"estimativa ({tol_fio['classe']}); requer confirmação"
         return tol_fio
 
     def comprimento_solido(self) -> float:
@@ -586,7 +586,7 @@ class CalculadoraMolaCompressao:
             }
             pct = interp_T(curvas_q, T)
             fonte = "EN 13906-1 Fig. 9 (EN 10089 a quente)"
-            fora = T > 80.0
+            fora = T < 20.0 or T > 80.0 or "EN 10089" not in self.inp.material.norma or not (450 <= tau_mpa <= 800)
         elif "CRV" in nome or "51CRV4" in nome:
             curvas_crv = {
                 20.0:  [(300, 0.3), (500, 1.0), (700, 2.2), (850, 3.5)],
@@ -597,7 +597,7 @@ class CalculadoraMolaCompressao:
             }
             pct = interp_T(curvas_crv, T)
             fonte = "EN 13906-1 Fig. A.4 (CrV, ref. d=3 mm)"
-            fora = T > 200.0
+            fora = T < 20.0 or T > 200.0 or not (300 <= tau_mpa <= 720)
         else:
             c_1 = {
                 20.0: [(400, 0.5), (600, 1.4), (750, 2.6), (850, 4.0)],
@@ -612,10 +612,10 @@ class CalculadoraMolaCompressao:
             fd = (max(1.0, min(6.0, d)) - 1.0) / 5.0
             pct = (1.0 - fd) * interp_T(c_1, T) + fd * interp_T(c_6, T)
             fonte = "EN 13906-1 Fig. A.2 (ref. EN 10270-2 VDC/FDC)"
-            fora = (T > 80.0) or (d < 1.0) or (d > 6.0)
+            fora = (T < 20.0) or (T > 80.0) or (d < 1.0) or (d > 6.0) or ("EN 10270-2" not in self.inp.material.norma) or not (400 <= tau_mpa <= 750)
 
         return {
-            "relaxacao_48h_pct": round(pct, 2),
+            "relaxacao_48h_pct": None if fora else round(pct, 2),
             "tau_MPa": round(tau_mpa, 2),
             "temperatura_C": round(T, 1),
             "fonte": fonte,
@@ -637,6 +637,8 @@ class CalculadoraMolaCompressao:
         detalhes = []
 
         for tau_u, tau_o, n_i in dados:
+            if not all(math.isfinite(v) for v in (tau_u, tau_o, n_i)) or tau_u < 0 or tau_o < tau_u or n_i < 0:
+                raise ValueError("Espectro inválido: use tensões não negativas, máxima ≥ mínima e ciclos não negativos.")
             gm = self.envelope_goodman(tau_u, tau_o)
             lim_o = gm["limite_tau_kO_MPa"]
             amp_lim = max(lim_o - tau_u, 1.0)
@@ -761,9 +763,8 @@ class CalculadoraMolaCompressao:
 
         if inp.tau_adm is not None:
             tau_adm_base = inp.tau_adm
-        elif tau_c_zul is not None:
-            tau_adm_base = tau_c_zul
         else:
+            # O limite no comprimento sólido não é automaticamente limite de trabalho.
             tau_adm_base = inp.material.tau_adm_padrao
         fs = max(inp.fator_seguranca, 1.0)
         tau_adm_efetivo = tau_adm_base / fs
@@ -774,6 +775,18 @@ class CalculadoraMolaCompressao:
         goodman = self.envelope_goodman(p1["tau_k_MPa"], p2["tau_k_MPa"])
 
         alertas: List[str] = []
+        avisos = [
+            "Tolerância do fio estimada por fatores: confirme a tabela aplicável e o diâmetro máximo com a especificação do fio.",
+            "Tensão nominal comparada a limite de referência: valide o critério de trabalho, a tensão corrigida e a condição em bloco.",
+            "Goodman e Palmgren–Miner são estimativas simplificadas; não comprovam vida útil ou conformidade sem dados de fadiga e validação.",
+        ]
+        curva = inp.material.curva_g_temp
+        if curva and not (min(t for t, _ in curva) <= inp.temp_c <= max(t for t, _ in curva)):
+            avisos.append("Temperatura fora da curva G(T): valor de extremidade usado apenas como estimativa.")
+        if not curva and inp.temp_c != 20:
+            avisos.append("G(T) usa aproximação linear sem faixa de validade documentada: confirme os dados do material.")
+        if relax["estimativa_fora_faixa"]:
+            avisos.append("Relaxação: dados insuficientes para o material, temperatura ou diâmetro; a estimativa não é aplicável.")
         if not (4.0 <= w <= 20.0):
             alertas.append(f"Índice w={w:.2f} fora da faixa recomendada DIN 2095 (4 a 20).")
         if n < 2.0:
@@ -919,6 +932,7 @@ class CalculadoraMolaCompressao:
             "fator_seguranca_alvo": round(fs, 2),
             "tau_adm_efetivo_MPa": round(tau_adm_efetivo, 2),
             "fator_seguranca_real": round(fs_real, 2) if fs_real != float("inf") else None,
+            "avisos": avisos,
             "alertas": alertas,
         }
 

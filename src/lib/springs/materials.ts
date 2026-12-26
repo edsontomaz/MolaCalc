@@ -185,3 +185,17 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     alphaDilatacao: 17.5e-6,
   },
 };
+
+/** Obtém o material solicitado sem substituições silenciosas. */
+export function obterMaterial(chave: string): MaterialMola {
+  if (!Object.prototype.hasOwnProperty.call(BANCO_MATERIAIS, chave))
+    throw new Error(`Material não cadastrado: ${chave}`);
+  return BANCO_MATERIAIS[chave];
+}
+
+/** Valores fora da curva são apenas extensão constante, não dados do material. */
+export function temperaturaForaCurva(mat: MaterialMola, tempC: number): boolean {
+  if (!mat.curvaGTemp?.length) return false;
+  const temperaturas = mat.curvaGTemp.map(([t]) => t);
+  return tempC < Math.min(...temperaturas) || tempC > Math.max(...temperaturas);
+}

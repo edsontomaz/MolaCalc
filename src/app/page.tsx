@@ -59,6 +59,9 @@ export default function HomePage() {
   const [L0, setL0] = useState(90.0);
   const [s1, setS1] = useState(10.0);
   const [s2, setS2] = useState(30.0);
+  const [cursoOpH, setCursoOpH] = useState<number>(0);
+  const [dMaxManual, setDMaxManual] = useState<number>(0);
+  const [saManual, setSaManual] = useState<number>(0);
   const [grau, setGrau] = useState<GrauDIN2095>(2);
   const [regime, setRegime] = useState<RegimeCarga>("estatico");
   const [fsAlvo, setFsAlvo] = useState(1.25);
@@ -72,6 +75,11 @@ export default function HomePage() {
   const [vstIn, setVstIn] = useState(0);
   const [shotPeened, setShotPeened] = useState(false);
   const [corrosivo, setCorrosivo] = useState(false);
+  const [usarCiclos, setUsarCiclos] = useState(false);
+  const [tauMinCiclos, setTauMinCiclos] = useState(150);
+  const [tauMaxCiclos, setTauMaxCiclos] = useState(750);
+  const [numeroCiclos, setNumeroCiclos] = useState(100000);
+  const espectroValido = [tauMinCiclos, tauMaxCiclos, numeroCiclos].every(Number.isFinite) && tauMinCiclos >= 0 && tauMaxCiclos >= tauMinCiclos && numeroCiclos >= 0;
 
   const handleAmbiente = (amb: "oleo" | "vapor" | "custom") => {
     setAmbiente(amb);
@@ -86,38 +94,58 @@ export default function HomePage() {
     }
   };
 
-  const resComp = useMemo(
-    () =>
-      calcularCompressao({
-        nomeProjeto,
-        materialChave: matKey,
-        d,
-        D,
-        n,
-        nt: ntIn > 0 ? ntIn : null,
-        L0,
-        tempC,
-        s1,
-        s2,
-        fabricacao,
-        extremidade,
-        regime,
-        grauDIN2095: grau,
-        assentamentoNu: 0.5,
-        fatorSeguranca: fsAlvo,
-        classeTolFio: classeTol,
-        rmMpa: rmIn > 0 ? rmIn : null,
-        dhAlojamentoMm: dhIn > 0 ? dhIn : null,
-        ddGuiaMm: ddIn > 0 ? ddIn : null,
-        forcaTransversalN: fqIn,
-        velocidadeImpactoMs: vstIn,
-        shotPeened,
-        ambienteCorrosivo: corrosivo,
-      }),
+  const [tempsTabelaTexto, setTempsTabelaTexto] = useState<string>("20, 300, 500");
+
+  const inputCompressao = useMemo(
+    () => ({
+      nomeProjeto,
+      materialChave: matKey,
+      d,
+      D,
+      n,
+      nt: ntIn > 0 ? ntIn : null,
+      L0,
+      tempC,
+      s1,
+      s2,
+      fabricacao,
+      extremidade,
+      regime,
+      grauDIN2095: grau,
+      assentamentoNu: 0.5,
+      fatorSeguranca: fsAlvo,
+      classeTolFio: classeTol,
+      dMaxOverride: dMaxManual > 0 ? dMaxManual : undefined,
+      saOverride: saManual > 0 ? saManual : undefined,
+      rmMpa: rmIn > 0 ? rmIn : null,
+      dhAlojamentoMm: dhIn > 0 ? dhIn : null,
+      ddGuiaMm: ddIn > 0 ? ddIn : null,
+      forcaTransversalN: fqIn,
+      velocidadeImpactoMs: vstIn,
+      shotPeened,
+      ambienteCorrosivo: corrosivo,
+      espectroCiclos: usarCiclos && espectroValido ? ([[tauMinCiclos, tauMaxCiclos, numeroCiclos]] as Array<[number, number, number]>) : undefined,
+    }),
     [
       nomeProjeto, matKey, d, D, n, ntIn, L0, tempC, s1, s2, fabricacao, extremidade,
-      regime, grau, fsAlvo, classeTol, rmIn, dhIn, ddIn, fqIn, vstIn, shotPeened, corrosivo,
+      dMaxManual, saManual,
+      regime, grau, fsAlvo, classeTol, rmIn, dhIn, ddIn, fqIn, vstIn, shotPeened, corrosivo, usarCiclos, espectroValido, tauMinCiclos, tauMaxCiclos, numeroCiclos,
     ]
+  );
+
+  const resComp = useMemo(() => calcularCompressao(inputCompressao), [inputCompressao]);
+
+  const tempsTabela = useMemo(() => {
+    const vals = tempsTabelaTexto
+      .split(/[,;\s]+/)
+      .map((s) => Number(s.replace(",", ".")))
+      .filter((num) => Number.isFinite(num));
+    return vals.length > 0 ? vals : [20, 300, 500];
+  }, [tempsTabelaTexto]);
+
+  const colunasTemp = useMemo(
+    () => tempsTabela.map((t) => ({ temp: t, res: calcularCompressao({ ...inputCompressao, tempC: t }) })),
+    [tempsTabela, inputCompressao]
   );
 
   // --- Estado Abas Tração / Torção / Prato ---
@@ -527,10 +555,18 @@ export default function HomePage() {
                 <NumField label="s2 [mm] (L0 - L2)" value={s2} step={1} onChange={setS2} />
                 <div className="col-span-2">
                   <NumField
-                    label="Curso h [mm] (s2 - s1)"
+                    label="Curso [mm] (s2 - s1)"
                     value={Math.round((s2 - s1) * 1000) / 1000}
                     step={1}
                     onChange={(hVal) => setS2(Math.max(0, Math.round((s1 + hVal) * 1000) / 1000))}
+                  />
+                </div>
+                <div className="col-span-2">
+                  <NumField
+                    label="Curso de operação h [mm]"
+                    value={cursoOpH}
+                    step={0.5}
+                    onChange={(v) => setCursoOpH(Math.max(0, v))}
                   />
                 </div>
               </div>
@@ -581,6 +617,7 @@ export default function HomePage() {
                     className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
                   >
                     <option value="auto">Auto (EN 10270-2)</option>
+                    <option value="DIN_2076_C">DIN 2076 Classe C</option>
                     <option value="T3">T3 (±2,1%)</option>
                     <option value="T4">T4 (±1,5%)</option>
                     <option value="T5">T5 (±1,0%)</option>
@@ -611,6 +648,18 @@ export default function HomePage() {
                   <NumField label="Pino Dd [mm]" value={ddIn} step={0.5} onChange={setDdIn} />
                   <NumField label="Transv. FQ [N]" value={fqIn} step={5} onChange={setFqIn} />
                   <NumField label="Impacto vSt [m/s]" value={vstIn} step={0.5} onChange={setVstIn} />
+                  <NumField
+                    label="d_max manual [mm] (0=auto)"
+                    value={dMaxManual}
+                    step={0.01}
+                    onChange={(v) => setDMaxManual(Math.max(0, v))}
+                  />
+                  <NumField
+                    label="Folga Sa manual [mm] (0=auto)"
+                    value={saManual}
+                    step={0.1}
+                    onChange={(v) => setSaManual(Math.max(0, v))}
+                  />
                 </div>
                 <div className="mt-2 space-y-1.5 text-xs text-slate-700 dark:text-slate-300">
                   <label className="flex items-center gap-2">
@@ -621,6 +670,16 @@ export default function HomePage() {
                     <input type="checkbox" checked={corrosivo} onChange={(e) => setCorrosivo(e.target.checked)} />
                     Ambiente corrosivo (§6.8.2)
                   </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={usarCiclos} onChange={(e) => setUsarCiclos(e.target.checked)} />
+                    Estimar dano de fadiga para um bloco de ciclos
+                  </label>
+                  {usarCiclos && <div className="grid grid-cols-2 gap-2">
+                    <NumField label="τk mínima [MPa]" value={tauMinCiclos} step={10} onChange={setTauMinCiclos} />
+                    <NumField label="τk máxima [MPa]" value={tauMaxCiclos} step={10} onChange={setTauMaxCiclos} />
+                    <NumField label="Número de ciclos" value={numeroCiclos} step={1000} onChange={setNumeroCiclos} />
+                    {!espectroValido && <p role="alert">Informe valores não negativos e tensão máxima maior ou igual à mínima.</p>}
+                  </div>}
                 </div>
               </details>
             </aside>
@@ -632,7 +691,7 @@ export default function HomePage() {
                 <KpiCard label="Constante R" value={`${resComp.constantes.R_N_mm} N/mm`} sub={`G(T) = ${resComp.constantes.G_MPa} MPa`} />
                 <KpiCard label="Força F2" value={`${resComp.pontos.P2.F_N} N`} sub={`A_F2 = ±${resComp.tolerancias.A_F2_N} N`} />
                 <KpiCard
-                  label="Curso útil h"
+                  label="Curso (s2 - s1)"
                   value={`${Math.round((s2 - s1) * 1000) / 1000} mm`}
                   sub={`s2 - s1 (sn = ${resComp.geometria.sn_mm} mm)`}
                 />
@@ -644,11 +703,132 @@ export default function HomePage() {
                 <KpiCard label="Massa / fₑ" value={`${resComp.massa_kg.toFixed(3)} kg`} sub={`fₑ = ${resComp.frequenciaNaturalHz} Hz`} />
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Comp. mín. admissível (Ln)</p>
+                  <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    {resComp.geometria.Ln_mm.toFixed(2)} mm
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Lbl + Sa (Sa = {resComp.geometria.Sa_mm.toFixed(2)} mm)
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-800">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Comp. sólido / bloco (Lbl)</p>
+                  <p className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                    {resComp.geometria.Lc_mm.toFixed(2)} mm
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Lc (EN 13906-1) • sc = {resComp.geometria.sc_mm.toFixed(2)} mm
+                  </p>
+                </div>
+              </div>
+
+              {cursoOpH > 0 && (() => {
+                const sOp = s1 + cursoOpH;
+                const lOp = L0 - sOp;
+                const fOp = resComp.constantes.R_N_mm * sOp;
+                const tauOp = resComp.constantes.R_N_mm > 0 && d > 0 ? (8 * D * fOp) / (Math.PI * Math.pow(d, 3)) : 0;
+                const tauKOp = resComp.constantes.k_bergstrasser * tauOp;
+                const sn = resComp.geometria.sn_mm;
+                const sc = resComp.geometria.sc_mm;
+                const Lc = resComp.geometria.Lc_mm;
+                const excedeSnOp = sOp > sn;
+                const excedeScOp = sOp > sc;
+                return (
+                  <div
+                    className={`rounded-lg border p-3 ${
+                      excedeScOp
+                        ? "border-red-500/70 bg-red-50 text-red-900 dark:bg-red-950/30 dark:text-red-200"
+                        : excedeSnOp
+                          ? "border-amber-500/60 bg-amber-50 text-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+                          : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"
+                    }`}
+                  >
+                    <p className="text-xs opacity-75">Operação (s1 + h)</p>
+                    <p className="text-lg font-semibold">{sOp.toFixed(2)} mm</p>
+                    <p className="text-xs opacity-75">
+                      L_op = {lOp.toFixed(2)} mm • F_op = {fOp.toFixed(1)} N • τk_op = {tauKOp.toFixed(1)} MPa
+                    </p>
+                    {excedeScOp ? (
+                      <p className="mt-1 text-xs font-medium">
+                        Crítico: s1 + h ultrapassa sc ({sc.toFixed(2)} mm) — mola em bloco (Lbl = {Lc.toFixed(2)} mm).
+                      </p>
+                    ) : excedeSnOp ? (
+                      <p className="mt-1 text-xs font-medium">
+                        Atenção: s1 + h ultrapassa sn ({sn.toFixed(2)} mm).
+                      </p>
+                    ) : null}
+                  </div>
+                );
+              })()}
+
+              {/* Alertas de curso com severidade separada (sn amarelo vs. sc vermelho) */}
+              {(() => {
+                type NivelAlerta = "info" | "warning" | "error";
+                const alertasCurso: Array<{ nivel: NivelAlerta; texto: string }> = [];
+                const sn = resComp.geometria.sn_mm;
+                const sc = resComp.geometria.sc_mm;
+                const Lc = resComp.geometria.Lc_mm;
+                const sOp = s1 + cursoOpH;
+
+                if (s2 > sc) {
+                  alertasCurso.push({
+                    nivel: "error",
+                    texto: `Crítico: s2 (${s2.toFixed(2)} mm) ultrapassa sc (${sc.toFixed(2)} mm) — mola em bloco (Lbl = ${Lc.toFixed(2)} mm).`,
+                  });
+                } else if (s2 > sn) {
+                  alertasCurso.push({
+                    nivel: "warning",
+                    texto: `Aviso normativo: s2 (${s2.toFixed(2)} mm) ultrapassa sn (${sn.toFixed(2)} mm), mas ainda há ${(Lc > 0 ? L0 - s2 - Lc : sc - s2).toFixed(2)} mm de folga antes do bloco.`,
+                  });
+                }
+
+                if (cursoOpH > 0) {
+                  if (sOp > sc) {
+                    alertasCurso.push({
+                      nivel: "error",
+                      texto: `Crítico: operação s1 + h (${sOp.toFixed(2)} mm) ultrapassa sc (${sc.toFixed(2)} mm) — fisicamente impossível.`,
+                    });
+                  } else if (sOp > sn) {
+                    alertasCurso.push({
+                      nivel: "warning",
+                      texto: `Aviso normativo: operação s1 + h (${sOp.toFixed(2)} mm) ultrapassa sn (${sn.toFixed(2)} mm) pela EN 13906-1:2013.`,
+                    });
+                  }
+                }
+
+                if (alertasCurso.length === 0) return null;
+                return (
+                  <div className="space-y-1.5">
+                    {alertasCurso.map((al, idx) => (
+                      <div
+                        key={idx}
+                        className={`flex items-start gap-2 rounded-md border px-4 py-2.5 text-xs ${
+                          al.nivel === "error"
+                            ? "border-red-400 bg-red-50 text-red-900 dark:border-red-700/70 dark:bg-red-950/40 dark:text-red-200"
+                            : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
+                        }`}
+                      >
+                        <AlertTriangle
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            al.nivel === "error"
+                              ? "text-red-600 dark:text-red-400"
+                              : "text-amber-600 dark:text-amber-400"
+                          }`}
+                        />
+                        <span>{al.texto}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+
               {/* Status */}
               {resComp.alertas.length === 0 ? (
                 <div className="flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
                   <CheckCircle2 className="h-5 w-5 shrink-0" />
-                  <span>Aprovada em todos os critérios verificados (EN 13906-1 / DIN 2095 / EN 15800).</span>
+                  <span>Nenhum limite implementado foi excedido. O projeto requer validação técnica.</span>
                 </div>
               ) : (
                 <div className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
@@ -661,9 +841,19 @@ export default function HomePage() {
                 </div>
               )}
 
+              {usarCiclos && espectroValido && resComp.palmgrenMiner && <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                Dano estimado de Palmgren–Miner: D = <b>{resComp.palmgrenMiner.dano_total_D}</b> — resultado simplificado, requer validação dos dados de fadiga.
+              </div>}
+              {usarCiclos && !espectroValido && <p role="alert" className="text-sm text-red-700">Dano não calculado: corrija os dados do bloco de ciclos.</p>}
+
+              <div role="status" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                <strong>Validação técnica pendente</strong>
+                {resComp.avisos.map((aviso, i) => <p key={i}>{aviso}</p>)}
+              </div>
+
               {/* Resumo normativo */}
               <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
-                Fio <b>{resComp.toleranciaFio.classe}</b> (d_max = <b>{resComp.toleranciaFio.d_max_mm} mm</b>) •{" "}
+                Fio estimado <b>{resComp.toleranciaFio.classe}</b> (d_max = <b>{resComp.toleranciaFio.d_max_mm} mm</b>) •{" "}
                 A_L0 = <b>±{resComp.tolerancias.A_L0_mm} mm</b> •{" "}
                 A_D = <b>{resComp.tolerancias.A_D_mm !== null ? `±${resComp.tolerancias.A_D_mm} mm` : "n/d"}</b> •{" "}
                 Retífica R/d = <b>{resComp.retifica.R_sobre_d_N_mm2} N/mm²</b> ({resComp.retifica.status}) •{" "}
@@ -675,6 +865,122 @@ export default function HomePage() {
 
               {/* Gráficos interativos */}
               <CompressionCharts res={resComp} fabricacao={fabricacao} />
+
+              {/* Resumo tabular por temperatura (DIN 2095 / Desenho Técnico) */}
+              <section className="break-inside-avoid rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-900">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Resumo por Temperatura (DIN 2095 / Desenho Técnico)
+                  </h3>
+                  <label className="no-print flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    Temperaturas [°C]:
+                    <input
+                      type="text"
+                      value={tempsTabelaTexto}
+                      onChange={(e) => setTempsTabelaTexto(e.target.value)}
+                      className="h-8 w-36 rounded border border-slate-300 bg-white px-2 text-xs dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {/* Tabela 1: Forças e tolerâncias */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-center text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 dark:bg-slate-800">
+                          <th className="border border-slate-300 px-2 py-1.5 dark:border-slate-700">Força</th>
+                          {colunasTemp.map((c, idx) => (
+                            <th key={`tf-${c.temp}-${idx}`} className="border border-slate-300 px-2 py-1.5 dark:border-slate-700">
+                              Temp. {c.temp} °C
+                            </th>
+                          ))}
+                          <th className="border border-slate-300 px-2 py-1.5 dark:border-slate-700">Tolerância</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {(
+                          [
+                            { label: "F1", key: "P1" as const, tol: resComp.tolerancias.A_F1_N },
+                            { label: "F2", key: "P2" as const, tol: resComp.tolerancias.A_F2_N },
+                            { label: "Fn", key: "Pn" as const, tol: resComp.tolerancias.A_Fn_N },
+                            { label: "Fbl~", key: "Pbl" as const, tol: null },
+                          ]
+                        ).map((linha) => (
+                          <tr key={linha.label}>
+                            <td className="border border-slate-300 px-2 py-1 font-semibold dark:border-slate-700">
+                              {linha.label}
+                            </td>
+                            {colunasTemp.map((c, idx) => (
+                              <td key={`${linha.label}-${c.temp}-${idx}`} className="border border-slate-300 px-2 py-1 dark:border-slate-700">
+                                {Math.round(c.res.pontos[linha.key].F_N)}
+                              </td>
+                            ))}
+                            <td className="border border-slate-300 px-2 py-1 dark:border-slate-700">
+                              {linha.tol != null ? `± ${Math.round(linha.tol)} N` : "± - N"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Fbl~: valor teórico em bloco.
+                    </p>
+                  </div>
+
+                  {/* Tabela 2: G, Tensões e Constante C (R) */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-center text-xs">
+                      <thead>
+                        <tr className="bg-slate-100 dark:bg-slate-800">
+                          <th className="border border-slate-300 px-2 py-1.5 dark:border-slate-700">Parâmetro</th>
+                          {colunasTemp.map((c, idx) => (
+                            <th key={`tt-${c.temp}-${idx}`} className="border border-slate-300 px-2 py-1.5 dark:border-slate-700">
+                              Temp. {c.temp} °C
+                            </th>
+                          ))}
+                          <th className="border border-slate-300 px-2 py-1.5 dark:border-slate-700">Unid.</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td className="border border-slate-300 px-2 py-1 font-semibold dark:border-slate-700">G</td>
+                          {colunasTemp.map((c, idx) => (
+                            <td key={`g-${c.temp}-${idx}`} className="border border-slate-300 px-2 py-1 dark:border-slate-700">
+                              {Math.round(c.res.constantes.G_MPa)}
+                            </td>
+                          ))}
+                          <td className="border border-slate-300 px-2 py-1 dark:border-slate-700">N/mm²</td>
+                        </tr>
+                        {[
+                          { label: "τi 1", val: (r: typeof resComp) => Math.round(r.pontos.P1.tau_MPa), unit: "N/mm²" },
+                          { label: "τi 2", val: (r: typeof resComp) => Math.round(r.pontos.P2.tau_MPa), unit: "N/mm²" },
+                          { label: "τi n", val: (r: typeof resComp) => Math.round(r.pontos.Pn.tau_MPa), unit: "N/mm²" },
+                          { label: "τi BL", val: (r: typeof resComp) => Math.round(r.pontos.Pbl.tau_MPa), unit: "N/mm²" },
+                          {
+                            label: "τi kn (Fs)",
+                            val: (r: typeof resComp) => Math.round(r.pontos.P2.tau_k_MPa - r.pontos.P1.tau_k_MPa),
+                            unit: "N/mm²",
+                          },
+                          { label: "Constante C", val: (r: typeof resComp) => r.constantes.R_N_mm.toFixed(1), unit: "N/mm" },
+                        ].map((linha) => (
+                          <tr key={linha.label}>
+                            <td className="border border-slate-300 px-2 py-1 font-semibold dark:border-slate-700">
+                              {linha.label}
+                            </td>
+                            {colunasTemp.map((c, idx) => (
+                              <td key={`${linha.label}-${c.temp}-${idx}`} className="border border-slate-300 px-2 py-1 dark:border-slate-700">
+                                {linha.val(c.res)}
+                              </td>
+                            ))}
+                            <td className="border border-slate-300 px-2 py-1 dark:border-slate-700">{linha.unit}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </section>
             </section>
           </div>
         )}
@@ -724,12 +1030,13 @@ export default function HomePage() {
                 <div>
                   <div className="font-semibold">
                     {resTracao.alertas.length === 0
-                      ? "Aprovado — Mola de Tração dentro dos critérios EN 13906-2"
+                      ? "Nenhum alerta implementado — validar gancho, materiais e critérios aplicáveis"
                       : `${resTracao.alertas.length} alerta(s) encontrado(s)`}
                   </div>
                   {resTracao.alertas.map((a, idx) => (
                     <div key={idx} className="mt-0.5">• {a}</div>
                   ))}
+                  {resTracao.avisos.map((a, idx) => <div key={`aviso-${idx}`} className="mt-0.5">• {a}</div>)}
                 </div>
               </div>
 
@@ -801,12 +1108,13 @@ export default function HomePage() {
                 <div>
                   <div className="font-semibold">
                     {resTorcao.alertas.length === 0
-                      ? "Aprovado — Mola de Torção dentro dos critérios EN 13906-3"
+                      ? "Nenhum alerta implementado — validar materiais e critérios aplicáveis"
                       : `${resTorcao.alertas.length} alerta(s) encontrado(s)`}
                   </div>
                   {resTorcao.alertas.map((a, idx) => (
                     <div key={idx} className="mt-0.5">• {a}</div>
                   ))}
+                  {resTorcao.avisos.map((a, idx) => <div key={`aviso-${idx}`} className="mt-0.5">• {a}</div>)}
                 </div>
               </div>
 
@@ -931,12 +1239,13 @@ export default function HomePage() {
                 <div>
                   <div className="font-semibold">
                     {resPrato.alertas.length === 0
-                      ? `Aprovado — Relação h0/t = ${resPrato.razao_h0_t} (${resPrato.perfil_curva})`
+                      ? `Nenhum alerta implementado — Relação h0/t = ${resPrato.razao_h0_t} (${resPrato.perfil_curva})`
                       : `${resPrato.alertas.length} alerta(s) — Relação h0/t = ${resPrato.razao_h0_t} (${resPrato.perfil_curva})`}
                   </div>
                   {resPrato.alertas.map((a, idx) => (
                     <div key={idx} className="mt-0.5">• {a}</div>
                   ))}
+                  {resPrato.avisos.map((a, idx) => <div key={`aviso-${idx}`} className="mt-0.5">• {a}</div>)}
                 </div>
               </div>
 
@@ -1163,6 +1472,7 @@ export default function HomePage() {
                       <KpiCard label="L0" value={`${optRes.resultado.geometria.L0_mm} mm`} />
                       <KpiCard label="Massa" value={`${optRes.resultado.massa_kg.toFixed(3)} kg`} />
                     </div>
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Resultado preliminar. {optRes.resultado.avisos.join(" ")}</div>
                     <CompressionDrawingSvg res={optRes.resultado} extremidade="fechada_retificada" />
                   </>
                 ))}

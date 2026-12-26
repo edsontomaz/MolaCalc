@@ -227,7 +227,10 @@ with aba_comp:
             for a in res["alertas"]:
                 st.warning(a)
         else:
-            st.success("Aprovada em todos os critérios verificados.")
+            st.info("Nenhum limite implementado foi excedido; o projeto requer validação técnica.")
+
+        for aviso in res["avisos"]:
+            st.warning(aviso)
 
         pdf_bytes = gerar_ficha_tecnica_pdf(calc, cliente="", codigo_desenho=nome_projeto)
         st.download_button(
