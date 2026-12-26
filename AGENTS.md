@@ -1,7 +1,9 @@
 # AGENTS.md — molacalc
 ## Registro de modificações
 ##
-REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
+REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha É sua sorte foi de base não dava cola tipo dá uma força grande causa da briga do slajo também pode pensar que o tá negativo se retudo se que a chance do vale tinha que delegar a pedido para ver os guite que eu fiz no dia do casamento recurá lo partindo a cara a gente podia comprar vazia não preparou jantar baixo e ler se tu quiseres eu te ajuda até porque; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
+
+- 2026-12-26 — Atualização de Andamento.md unificando as entregas de 2026-12-26 e adicionando o bloco de execução local do Next.js (npm run dev, tsc e npm test) — correcao-validacao-molas — revisão direta
 
 - 2026-12-26 — Adição de resolverToleranciaFio (EN 10218-2 / DIN 2076 C / manual), verificarTensoesSeparadas (estático/dinâmico/bloco) e severidade separada de alertas de curso (sn amarelo vs. sc vermelho) em src/lib/springs/engine.ts e src/app/page.tsx — projeto-next — npx tsc --noEmit + npm test
 

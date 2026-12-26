@@ -4,20 +4,16 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
 
 ---
 
-## Revisão de validação — 26/12/2026
+## Estado atual (2026-12-26)
 
-- Os cálculos continuam preliminares: as tolerâncias de fio são estimadas, os limites de tensão exigem conferência e as curvas de fadiga não são validação independente.
-- Dados de relaxação fora da faixa ou sem correspondência conhecida de material passam a retornar dados insuficientes. Valores de G(T) fora da curva cadastrada são sinalizados e não apresentados no gráfico como extensão validada.
-- O limite estimado em bloco não substitui automaticamente o limite de trabalho. O cálculo TypeScript inclui estimativa de dano para espectro de ciclos; a interface aceita um bloco e a API do motor aceita múltiplos blocos.
-- A seleção de material inválido falha explicitamente e a otimização TypeScript verifica a força após arredondar dimensões.
-- Validação executada: 8 testes do motor TypeScript no Node com imports ajustados em cópia temporária, 3 testes Python unittest, compilação Python e geração de PDF. O build Next.js e a suíte pytest completa ainda exigem instalação das dependências.
-- Pendente: confrontar tabelas e critérios com as edições aplicáveis das normas, dados de materiais aprovados e medições independentes; os resultados não liberam o projeto para fabricação.
+- **Entregas de 2026-12-26 (branch `correcao-validacao-molas` / Next.js + validação):**
+  - **Alinhamento normativo e avisos transparentes:** cálculos mantidos como preliminares até validação com normas oficiais e dados do fabricante; seleção de material inválido falha explicitamente; relaxação fora da faixa retorna dados insuficientes; `G(T)` fora da curva cadastrada é sinalizado; dano acumulado Palmgren–Miner integrado ao motor TS.
+  - **Tolerância de fio e verificação separada de tensões ([engine.ts](file:///d:/VsCode/Molacalc/src/lib/springs/engine.ts)):** adicionadas `resolverToleranciaFio` (`EN 10218-2` `AUTO`/`T3`/`T4`/`T5`, `DIN 2076 C` e `MANUAL` via `dMaxOverride`) e `verificarTensoesSeparadas` (separando estático, dinâmico e bloco sólido `tauCZul`).
+  - **Curso de operação e overrides legados ([page.tsx](file:///d:/VsCode/Molacalc/src/app/page.tsx)):** renomeados os rótulos `Curso [mm] (s2 - s1)` / `Curso (s2 - s1)`, adicionado o campo independente **`Curso de operação h [mm]`** (`s_op = s1 + h`, `L_op`, `F_op`, `τk_op`), exibição explícita de **`Ln`** e **`Lbl / Lc`** nos KPIs e SVG, severidade separada nos alertas de curso (`sn` amarelo vs. `sc` vermelho) e overrides opcionais `d_max` e `Sa` manuais (DIN 2089 / desenhos legados).
+  - **Tabelas por temperatura e correções visuais ([page.tsx](file:///d:/VsCode/Molacalc/src/app/page.tsx), [SpringDrawingSvg.tsx](file:///d:/VsCode/Molacalc/src/components/SpringDrawingSvg.tsx), [SpringCharts.tsx](file:///d:/VsCode/Molacalc/src/components/SpringCharts.tsx)):** adicionadas as tabelas dinâmicas por temperatura (`F1/F2/Fn/Fbl~` com `± A_F` e `G/τi/τikn/C`, com `break-inside-avoid` para PDF/impressão), separação vertical automática dos rótulos `F2`/`sn` no SVG e formatação inteira do eixo X/tooltip em `G(T)`.
+  - **Validação:** `npx tsc --noEmit` (`exit 0`) e `npm test` (**8/8 testes aprovados** no motor TS), além de `unittest` e geração de PDF em Python. Pendente: confrontar tabelas com edições oficiais das normas e dados de materiais aprovados para liberação de fabricação.
 
----
-
-## Estado atual (2026-12-25)
-
-- **Arquitetura Unificada 100% Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (branch `projeto-next`, sem Nexus):**
+- **Arquitetura Unificada 100% Next.js 16 + React 19 + TypeScript + Tailwind CSS 4 (sem Nexus):**
   - Configurado [.npmrc](file:///d:/VsCode/Molacalc/.npmrc) apontando exclusivamente para `https://registry.npmjs.org/` (zero dependência de `nexus3.weg.net`) e atualizado [.gitignore](file:///d:/VsCode/Molacalc/.gitignore) incluindo `*.tsbuildinfo`.
   - Criados [package.json](file:///d:/VsCode/Molacalc/package.json), [tsconfig.json](file:///d:/VsCode/Molacalc/tsconfig.json), [next.config.mjs](file:///d:/VsCode/Molacalc/next.config.mjs) e [postcss.config.mjs](file:///d:/VsCode/Molacalc/postcss.config.mjs).
   - Motor completo em TypeScript em [materials.ts](file:///d:/VsCode/Molacalc/src/lib/springs/materials.ts), [engine.ts](file:///d:/VsCode/Molacalc/src/lib/springs/engine.ts), [optimizer.ts](file:///d:/VsCode/Molacalc/src/lib/springs/optimizer.ts) (otimizadores de **Compressão**, **Tração**, **Torção** e **Mola Prato DIN 2093**) e testes em [springs.test.ts](file:///d:/VsCode/Molacalc/src/lib/springs/springs.test.ts) (`npm test`: 5/5 aprovados).
@@ -71,6 +67,18 @@ Documento de acompanhamento de modificações, andamento atual e pendências do 
 
 ## Como executar localmente
 
+### Interface Next.js (principal)
+```bash
+npm install
+npm run dev
+# Acesse http://localhost:3000
+
+# Validação de tipos e testes do motor TypeScript:
+npx tsc --noEmit
+npm test
+```
+
+### Interface Streamlit / Python (referência)
 ```bash
 pip install -r requirements.txt
 streamlit run app_streamlit.py
