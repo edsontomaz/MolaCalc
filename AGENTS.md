@@ -3,13 +3,23 @@
 ##
 REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
 
+- 2026-12-27 — Extensão do bloqueio térmico, alerta de baixa temperatura e troca rápida de materiais compatíveis (AlertaTermicoCard) para as abas Tração, Torção, Mola Prato e Otimização (com travamento do botão Executar Otimização) em src/app/page.tsx — main — npx tsc --noEmit + npm test
+
+- 2026-12-27 — Padronização da entrada de temperatura com slider range (20 a 550 °C, step 5) nas abas Tração, Torção, Mola Prato e Otimização igual à aba Compressão em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
+
+- 2026-12-27 — Adição de bloqueio térmico (tempC > tempMaxC), alerta de baixa temperatura (< -30 °C, EN 13906-1 §6.4), alerta de ambiente Óleo > 150 °C, sugestão/troca rápida de materiais compatíveis e bloqueio do FS real em src/lib/springs/materials.ts, src/lib/springs/engine.ts e src/app/page.tsx — main — npx tsc --noEmit + npm test
+
+- 2026-12-27 — Remoção do subtítulo "EN 13906 • DIN 2095 / EN 15800" ao lado do logo na topbar em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
+
+- 2026-12-27 — Substituição do texto "MolaCalc" na topbar pelo logo /logo-ELASTIX-br.png em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
+
+- 2026-12-27 — Adição do modo de otimização por 2 pontos (Pré-carga F1, Força final F2 e Curso h, EN 13906-1 §5) com resumo L1/L2/s1/s2/h/τkh e botão Aplicar na aba Compressão em src/lib/springs/optimizer.ts e src/app/page.tsx — main — npx tsc --noEmit + npm test
+
 - 2026-12-26 — Separação visual entre Status de Dimensionamento (sempre visível: Crítico / Ressalva Normativa / Aprovado) e Premissas Preliminares de Projeto (recolhido em <details>) na aba Compressão em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
 
 - 2026-12-26 — Limpeza de texto acidental na REGRA PERMANENTE de AGENTS.md e atualização da contagem de testes (8/8) em Andamento.md — main — revisão direta
 
 - 2026-12-26 — Adição do material SAE_5160 (ASTM A29/A29M-20 / A322 / A304-11 ref. EN 10089) em src/lib/springs/materials.ts e molas_engine.py — main — npx tsc --noEmit + npm test + pytest -v
-
-- 2026-12-26 — Limpeza de texto acidental em AGENTS.md e Andamento.md e atualização da contagem de testes (8/8) — main — revisão via git diff
 
 - 2026-12-26 — Atualização de Andamento.md unificando as entregas de 2026-12-26 e adicionando o bloco de execução local do Next.js (npm run dev, tsc e npm test) — correcao-validacao-molas — revisão direta
 

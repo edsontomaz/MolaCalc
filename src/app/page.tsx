@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Layers, Menu, Moon, MoveHorizontal, Printer, RotateCw, Sliders, Sparkles, Sun } from "lucide-react";
-import { BANCO_MATERIAIS } from "@/lib/springs/materials";
+import { BANCO_MATERIAIS, sugerirMateriaisParaTemperatura } from "@/lib/springs/materials";
 import {
   calcularCompressao,
   calcularPrato,
@@ -14,6 +14,7 @@ import {
   SerieMolaPrato,
   TipoExtremidade,
   TipoFabricacao,
+  verificarLimiteTermico,
 } from "@/lib/springs/engine";
 import {
   OtimizacaoOutput,
@@ -134,6 +135,17 @@ export default function HomePage() {
   );
 
   const resComp = useMemo(() => calcularCompressao(inputCompressao), [inputCompressao]);
+
+  const materiaisSugeridos = useMemo(
+    () =>
+      sugerirMateriaisParaTemperatura(
+        tempC,
+        matKey,
+        BANCO_MATERIAIS,
+        ambiente === "oleo" ? "OLEO" : ambiente === "vapor" ? "VAPOR" : "LIVRE"
+      ),
+    [tempC, matKey, ambiente]
+  );
 
   const tempsTabela = useMemo(() => {
     const vals = tempsTabelaTexto
@@ -294,8 +306,11 @@ export default function HomePage() {
   const [optTipo, setOptTipo] = useState<"compressao" | "tracao" | "torcao" | "prato">("compressao");
   const [optMat, setOptMat] = useState("NIMONIC_90");
   const [optTemp, setOptTemp] = useState(300);
+  const [optModoComp, setOptModoComp] = useState<"1ponto" | "2pontos">("2pontos");
+  const [optF1, setOptF1] = useState(300);
   const [optF2, setOptF2] = useState(1000);
   const [optS2, setOptS2] = useState(40);
+  const [optH, setOptH] = useState(30);
   const [optObj, setOptObj] = useState<"massa" | "tensao">("massa");
   const [optFs, setOptFs] = useState(1.25);
   const [optBitola, setOptBitola] = useState(true);
@@ -319,7 +334,28 @@ export default function HomePage() {
   const [optPrDeMax, setOptPrDeMax] = useState(0);
   const [optPrRes, setOptPrRes] = useState<OtimizacaoPratoOutput | null>(null);
 
+  // Validação térmica para Tração / Torção / Mola Prato
+  const verifTermicaOutro = useMemo(
+    () => verificarLimiteTermico(tempOutro, BANCO_MATERIAIS[matOutro]),
+    [tempOutro, matOutro]
+  );
+  const sugestoesOutro = useMemo(
+    () => sugerirMateriaisParaTemperatura(tempOutro, matOutro, BANCO_MATERIAIS, "LIVRE"),
+    [tempOutro, matOutro]
+  );
+
+  // Validação térmica para Otimização
+  const verifTermicaOpt = useMemo(
+    () => verificarLimiteTermico(optTemp, BANCO_MATERIAIS[optMat]),
+    [optTemp, optMat]
+  );
+  const sugestoesOpt = useMemo(
+    () => sugerirMateriaisParaTemperatura(optTemp, optMat, BANCO_MATERIAIS, "LIVRE"),
+    [optTemp, optMat]
+  );
+
   const executarOtimizacao = () => {
+    if (verifTermicaOpt.bloqueado) return;
     if (optTipo === "compressao") {
       setOptRes(
         otimizarMolaCompressaoTS({
@@ -327,6 +363,8 @@ export default function HomePage() {
           tempC: optTemp,
           F2Alvo: optF2,
           s2: optS2,
+          F1Alvo: optModoComp === "2pontos" ? optF1 : 0,
+          cursoOpH: optModoComp === "2pontos" ? optH : 0,
           objetivo: optObj,
           fatorSeguranca: optFs,
           usarBitolaComercial: optBitola,
@@ -385,10 +423,11 @@ export default function HomePage() {
           >
             <Menu className="h-5 w-5" />
           </button>
-          <span className="text-base font-bold tracking-wide">MolaCalc</span>
-          <span className="hidden text-xs text-sky-100/80 sm:inline">
-            EN 13906 • DIN 2095 / EN 15800
-          </span>
+          <img
+            src="/logo-ELASTIX-br.png"
+            alt="ELASTIX"
+            className="h-14 w-auto object-contain"
+          />
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -698,7 +737,11 @@ export default function HomePage() {
                 <KpiCard
                   label="Tensão τ2"
                   value={`${resComp.pontos.P2.tau_MPa} MPa`}
-                  sub={`FS real: ${resComp.fsReal ?? "-"} (alvo ${resComp.fsAlvo})`}
+                  sub={
+                    resComp.verificacaoTermica.bloqueado
+                      ? "FS indisponível (T > limite)"
+                      : `FS real: ${resComp.fsReal ?? "-"} (alvo ${resComp.fsAlvo})`
+                  }
                 />
                 <KpiCard label="Massa / fₑ" value={`${resComp.massa_kg.toFixed(3)} kg`} sub={`fₑ = ${resComp.frequenciaNaturalHz} Hz`} />
               </div>
@@ -772,6 +815,19 @@ export default function HomePage() {
                 const errosCriticos: string[] = [];
                 const avisosNormativosCurso: string[] = [];
                 const avisosPreliminares: string[] = [...resComp.avisos];
+                const verifTermica = resComp.verificacaoTermica;
+
+                // 0. Bloqueio térmico / alerta de baixa temperatura (EN 13906-1 §6.4)
+                if (verifTermica.bloqueado && verifTermica.mensagem) {
+                  errosCriticos.push(verifTermica.mensagem);
+                } else if (verifTermica.status === "ALERTA_BAIXA_TEMP" && verifTermica.mensagem) {
+                  avisosNormativosCurso.push(verifTermica.mensagem);
+                }
+                if (ambiente === "oleo" && tempC > 150) {
+                  avisosNormativosCurso.push(
+                    `Ambiente "Óleo" com ${tempC} °C está acima da faixa usual de óleos industriais; verifique se o serviço correto é "Vapor" ou "Personalizado".`
+                  );
+                }
 
                 // 1. Erros críticos físicos (bloco sólido, flambagem e demais alertas do motor)
                 if (s2 > sc) {
@@ -813,6 +869,33 @@ export default function HomePage() {
                             <li key={`err-${idx}`}>{msg}</li>
                           ))}
                         </ul>
+                        {verifTermica.bloqueado && (
+                          <div className="mt-2.5 border-t border-red-300/60 pt-2 dark:border-red-700/60">
+                            {materiaisSugeridos.length > 0 ? (
+                              <>
+                                <p className="mb-1.5 text-[11px] font-medium text-red-800 dark:text-red-300">
+                                  Materiais cadastrados compatíveis com {tempC} °C:
+                                </p>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {materiaisSugeridos.map((sug) => (
+                                    <button
+                                      key={sug.codigo}
+                                      type="button"
+                                      onClick={() => setMatKey(sug.codigo)}
+                                      className="rounded-lg border border-red-400 bg-white px-2.5 py-1 text-[11px] font-medium text-red-900 transition hover:bg-red-100 dark:border-red-600 dark:bg-slate-900 dark:text-red-200 dark:hover:bg-red-900/40"
+                                    >
+                                      Usar {sug.nome} (até {sug.tempMaxC} °C)
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            ) : (
+                              <p className="text-[11px] text-red-800 dark:text-red-300">
+                                Nenhum material cadastrado suporta {tempC} °C. Reduza a temperatura ou cadastre uma liga de alta temperatura com datasheet do fabricante (ex.: Inconel X-750 / 718).
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ) : avisosNormativosCurso.length > 0 ? (
                       <div className="rounded-xl border border-amber-500/60 bg-amber-50 p-3.5 text-amber-950 dark:border-amber-500/50 dark:bg-amber-950/30 dark:text-amber-200">
@@ -1027,8 +1110,22 @@ export default function HomePage() {
                   ))}
                 </select>
               </div>
+              <div>
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>Temperatura [°C]</span>
+                  <span className="font-mono text-[#00579D] dark:text-sky-400">{tempOutro} °C</span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={550}
+                  step={5}
+                  value={tempOutro}
+                  onChange={(e) => setTempOutro(Number(e.target.value))}
+                  className="mt-1 w-full accent-sky-500"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="T [°C]" value={tempOutro} step={5} onChange={setTempOutro} />
                 <NumField label="Fio d [mm]" value={trD} step={0.5} onChange={setTrD} />
                 <NumField label="Dm [mm]" value={trDm} step={1} onChange={setTrDm} />
                 <NumField label="Espiras Ativas n" value={trN} step={0.5} onChange={setTrN} />
@@ -1039,6 +1136,12 @@ export default function HomePage() {
             </aside>
 
             <section className="space-y-5 lg:col-span-8">
+              <AlertaTermicoCard
+                verif={verifTermicaOutro}
+                sugestoes={sugestoesOutro}
+                tempC={tempOutro}
+                onTrocarMaterial={setMatOutro}
+              />
               <div
                 className={`flex items-start gap-3 rounded-md border p-3.5 text-xs ${
                   resTracao.alertas.length === 0
@@ -1106,8 +1209,22 @@ export default function HomePage() {
                   ))}
                 </select>
               </div>
+              <div>
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>Temperatura [°C]</span>
+                  <span className="font-mono text-[#00579D] dark:text-sky-400">{tempOutro} °C</span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={550}
+                  step={5}
+                  value={tempOutro}
+                  onChange={(e) => setTempOutro(Number(e.target.value))}
+                  className="mt-1 w-full accent-sky-500"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="T [°C]" value={tempOutro} step={5} onChange={setTempOutro} />
                 <NumField label="Fio d [mm]" value={toD} step={0.5} onChange={setToD} />
                 <NumField label="Dm [mm]" value={toDm} step={1} onChange={setToDm} />
                 <NumField label="Espiras Ativas n" value={toN} step={0.5} onChange={setToN} />
@@ -1117,6 +1234,12 @@ export default function HomePage() {
             </aside>
 
             <section className="space-y-5 lg:col-span-8">
+              <AlertaTermicoCard
+                verif={verifTermicaOutro}
+                sugestoes={sugestoesOutro}
+                tempC={tempOutro}
+                onTrocarMaterial={setMatOutro}
+              />
               <div
                 className={`flex items-start gap-3 rounded-md border p-3.5 text-xs ${
                   resTorcao.alertas.length === 0
@@ -1184,8 +1307,22 @@ export default function HomePage() {
                   ))}
                 </select>
               </div>
+              <div>
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>Temperatura [°C]</span>
+                  <span className="font-mono text-[#00579D] dark:text-sky-400">{tempOutro} °C</span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={550}
+                  step={5}
+                  value={tempOutro}
+                  onChange={(e) => setTempOutro(Number(e.target.value))}
+                  className="mt-1 w-full accent-sky-500"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="T [°C]" value={tempOutro} step={5} onChange={setTempOutro} />
                 <NumField label="De [mm]" value={prDe} step={1} onChange={setPrDe} />
                 <NumField label="Di [mm]" value={prDi} step={0.5} onChange={setPrDi} />
                 <NumField label="Espessura t [mm]" value={prT} step={0.2} onChange={setPrT} />
@@ -1248,6 +1385,12 @@ export default function HomePage() {
             </aside>
 
             <section className="space-y-5 lg:col-span-8">
+              <AlertaTermicoCard
+                verif={verifTermicaOutro}
+                sugestoes={sugestoesOutro}
+                tempC={tempOutro}
+                onTrocarMaterial={setMatOutro}
+              />
               <div
                 className={`flex items-start gap-3 rounded-md border p-3.5 text-xs ${
                   resPrato.alertas.length === 0
@@ -1415,18 +1558,57 @@ export default function HomePage() {
                 </select>
               </div>
 
+              <div>
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span>Temperatura [°C]</span>
+                  <span className="font-mono text-[#00579D] dark:text-sky-400">{optTemp} °C</span>
+                </div>
+                <input
+                  type="range"
+                  min={20}
+                  max={550}
+                  step={5}
+                  value={optTemp}
+                  onChange={(e) => setOptTemp(Number(e.target.value))}
+                  className="mt-1 w-full accent-sky-500"
+                />
+              </div>
+
               {optTipo === "compressao" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
-                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
-                  <NumField label="Força alvo F2 [N]" value={optF2} step={50} onChange={setOptF2} />
-                  <NumField label="Deflexão s2 [mm]" value={optS2} step={2} onChange={setOptS2} />
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs text-slate-500 dark:text-slate-400">Modo de definição (EN 13906-1 §5)</label>
+                    <select
+                      value={optModoComp}
+                      onChange={(e) => setOptModoComp(e.target.value as "1ponto" | "2pontos")}
+                      className="mt-1 h-9 w-full rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+                    >
+                      <option value="2pontos">2 pontos (Pré-carga F1, F2 e Curso h)</option>
+                      <option value="1ponto">1 ponto (Força F2 e Deflexão s2)</option>
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
+                    {optModoComp === "2pontos" ? (
+                      <>
+                        <NumField label="Pré-carga F1 [N]" value={optF1} step={25} onChange={setOptF1} />
+                        <NumField label="Força final F2 [N]" value={optF2} step={50} onChange={setOptF2} />
+                        <NumField label="Curso de operação h [mm]" value={optH} step={1} onChange={setOptH} />
+                      </>
+                    ) : (
+                      <>
+                        <NumField label="Força alvo F2 [N]" value={optF2} step={50} onChange={setOptF2} />
+                        <div className="col-span-2">
+                          <NumField label="Deflexão s2 [mm]" value={optS2} step={2} onChange={setOptS2} />
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               )}
 
               {optTipo === "tracao" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
                   <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
                   <NumField label="Força máx. Fmax [N]" value={optTrFmax} step={10} onChange={setOptTrFmax} />
                   <NumField label="Curso s [mm]" value={optTrS} step={1} onChange={setOptTrS} />
@@ -1436,7 +1618,6 @@ export default function HomePage() {
 
               {optTipo === "torcao" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
                   <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
                   <NumField label="Momento M [N·mm]" value={optToM} step={50} onChange={setOptToM} />
                   <NumField label="Ângulo α [°]" value={optToAng} step={5} onChange={setOptToAng} />
@@ -1446,10 +1627,11 @@ export default function HomePage() {
 
               {optTipo === "prato" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Temperatura [°C]" value={optTemp} step={10} onChange={setOptTemp} />
                   <NumField label="Força alvo [N]" value={optPrF} step={250} onChange={setOptPrF} />
                   <NumField label="Curso total [mm]" value={optPrS} step={0.2} onChange={setOptPrS} />
-                  <NumField label="De máx [mm] (0=livre)" value={optPrDeMax} step={5} onChange={setOptPrDeMax} />
+                  <div className="col-span-2">
+                    <NumField label="De máx [mm] (0=livre)" value={optPrDeMax} step={5} onChange={setOptPrDeMax} />
+                  </div>
                 </div>
               )}
 
@@ -1475,13 +1657,20 @@ export default function HomePage() {
 
               <button
                 onClick={executarOtimizacao}
-                className="h-9 w-full rounded-md bg-[#00579D] px-4 text-xs font-semibold text-white hover:bg-[#00457c]"
+                disabled={verifTermicaOpt.bloqueado}
+                className="h-9 w-full rounded-md bg-[#00579D] px-4 text-xs font-semibold text-white hover:bg-[#00457c] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Executar Otimização
+                {verifTermicaOpt.bloqueado ? "Otimização bloqueada (T > limite)" : "Executar Otimização"}
               </button>
             </aside>
 
             <section className="space-y-5 lg:col-span-8">
+              <AlertaTermicoCard
+                verif={verifTermicaOpt}
+                sugestoes={sugestoesOpt}
+                tempC={optTemp}
+                onTrocarMaterial={setOptMat}
+              />
               {optTipo === "compressao" &&
                 (!optRes ? (
                   <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-900/40 dark:text-slate-400">
@@ -1496,7 +1685,35 @@ export default function HomePage() {
                       <KpiCard label="L0" value={`${optRes.resultado.geometria.L0_mm} mm`} />
                       <KpiCard label="Massa" value={`${optRes.resultado.massa_kg.toFixed(3)} kg`} />
                     </div>
-                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Resultado preliminar. {optRes.resultado.avisos.join(" ")}</div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">
+                      <span>
+                        R = <b>{optRes.resultado.constantes.R_N_mm} N/mm</b> •{" "}
+                        L1 = <b>{optRes.resultado.pontos.P1.L_mm} mm</b> (s1 = {optRes.resultado.pontos.P1.s_mm}) •{" "}
+                        L2 = <b>{optRes.resultado.pontos.P2.L_mm} mm</b> (s2 = {optRes.resultado.pontos.P2.s_mm}) •{" "}
+                        h = <b>{(optRes.resultado.pontos.P2.s_mm - optRes.resultado.pontos.P1.s_mm).toFixed(2)} mm</b> •{" "}
+                        τkh = <b>{(optRes.resultado.pontos.P2.tau_k_MPa - optRes.resultado.pontos.P1.tau_k_MPa).toFixed(1)} MPa</b>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMatKey(optMat);
+                          setTempC(optTemp);
+                          setD(optRes.resultado.geometria.d_mm);
+                          setDm(optRes.resultado.geometria.D_mm);
+                          setN(optRes.resultado.geometria.n);
+                          setNtIn(0);
+                          setL0(optRes.resultado.geometria.L0_mm);
+                          setS1(optRes.resultado.pontos.P1.s_mm);
+                          setS2(optRes.resultado.pontos.P2.s_mm);
+                          setFsAlvo(optFs);
+                          setAba("compressao");
+                        }}
+                        className="rounded border border-[#00579D] px-2.5 py-1 text-[11px] font-semibold text-[#00579D] hover:bg-[#00579D] hover:text-white dark:border-sky-500 dark:text-sky-400 dark:hover:bg-sky-600 dark:hover:text-white"
+                      >
+                        Aplicar na aba Compressão
+                      </button>
+                    </div>
+                    <div className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">Resultado preliminar. {optRes.resultado.avisos.join(" ")}</div>
                     <CompressionDrawingSvg res={optRes.resultado} extremidade="fechada_retificada" />
                   </>
                 ))}
@@ -1695,6 +1912,58 @@ function KpiCard({ label, value, sub }: { label: string; value: string; sub?: st
       <div className="text-[11px] text-slate-500 dark:text-slate-400">{label}</div>
       <div className="mt-1 text-lg font-bold text-slate-900 dark:text-white">{value}</div>
       {sub && <div className="mt-0.5 text-[11px] text-[#00579D] dark:text-sky-400">{sub}</div>}
+    </div>
+  );
+}
+
+function AlertaTermicoCard({
+  verif,
+  sugestoes,
+  tempC,
+  onTrocarMaterial,
+}: {
+  verif: ReturnType<typeof verificarLimiteTermico>;
+  sugestoes: ReturnType<typeof sugerirMateriaisParaTemperatura>;
+  tempC: number;
+  onTrocarMaterial: (chave: string) => void;
+}) {
+  if (verif.status === "OK") return null;
+
+  const isBloq = verif.bloqueado;
+  return (
+    <div
+      className={`rounded-md border p-3 text-xs ${
+        isBloq
+          ? "border-red-500/70 bg-red-50 text-red-950 dark:border-red-500/50 dark:bg-red-950/30 dark:text-red-200"
+          : "border-amber-500/60 bg-amber-50 text-amber-950 dark:border-amber-500/50 dark:bg-amber-950/30 dark:text-amber-200"
+      }`}
+    >
+      <p className="font-semibold uppercase tracking-wide">
+        {isBloq ? "Bloqueio Térmico — Fora do Limite do Material" : "Alerta de Baixa Temperatura"}
+      </p>
+      {verif.mensagem && <p className="mt-1">{verif.mensagem}</p>}
+      {isBloq && (
+        <div className="mt-2 border-t border-red-300/60 pt-2 dark:border-red-700/60">
+          {sugestoes.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {sugestoes.map((sug) => (
+                <button
+                  key={sug.codigo}
+                  type="button"
+                  onClick={() => onTrocarMaterial(sug.codigo)}
+                  className="rounded-lg border border-red-400 bg-white px-2.5 py-1 text-[11px] font-medium text-red-900 transition hover:bg-red-100 dark:border-red-600 dark:bg-slate-900 dark:text-red-200 dark:hover:bg-red-900/40"
+                >
+                  Usar {sug.nome} (até {sug.tempMaxC} °C)
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[11px]">
+              Nenhum material cadastrado suporta {tempC} °C. Reduza a temperatura ou cadastre uma liga compatível.
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -29,12 +29,28 @@ export function otimizarMolaCompressaoTS(params: {
   tempC: number;
   F2Alvo: number;
   s2: number;
+  F1Alvo?: number;
+  cursoOpH?: number;
   objetivo: "massa" | "tensao";
   fatorSeguranca: number;
   usarBitolaComercial: boolean;
 }): OtimizacaoOutput | null {
   const mat = obterMaterial(params.materialChave);
-  if (!Number.isFinite(params.F2Alvo) || !Number.isFinite(params.s2) || params.F2Alvo <= 0 || params.s2 <= 0) return null;
+  const usarDoisPontos =
+    (params.F1Alvo ?? 0) > 0 &&
+    (params.cursoOpH ?? 0) > 0 &&
+    params.F2Alvo > (params.F1Alvo ?? 0);
+
+  if (!Number.isFinite(params.F2Alvo) || params.F2Alvo <= 0) return null;
+  if (!usarDoisPontos && (!Number.isFinite(params.s2) || params.s2 <= 0)) return null;
+
+  const rAlvo = usarDoisPontos
+    ? (params.F2Alvo - params.F1Alvo!) / params.cursoOpH!
+    : params.F2Alvo / params.s2;
+  const s1Alvo = usarDoisPontos ? params.F1Alvo! / rAlvo : 0;
+  const s2Alvo = usarDoisPontos ? s1Alvo + params.cursoOpH! : params.s2;
+  if (!Number.isFinite(rAlvo) || rAlvo <= 0 || !Number.isFinite(s2Alvo) || s2Alvo <= 0) return null;
+
   const G = shearModulus(mat, params.tempC);
   const dList = params.usarBitolaComercial
     ? BITOLAS_COMERCIAIS_MM
@@ -47,15 +63,15 @@ export function otimizarMolaCompressaoTS(params: {
     for (let w = 4.2; w <= 19.5; w += 0.3) {
       const D = d * w;
       if (D < 10 || D > 160) continue;
-      // R = F2 / s2 = G * d^4 / (8 * D^3 * n)  =>  n = G * d^4 * s2 / (8 * D^3 * F2)
-      const n = (G * d ** 4 * params.s2) / (8 * D ** 3 * params.F2Alvo);
+      // R = G * d^4 / (8 * D^3 * n)  =>  n = G * d^4 / (8 * D^3 * rAlvo)
+      const n = (G * d ** 4) / (8 * D ** 3 * rAlvo);
       if (n < 2.5 || n > 20) continue;
 
       const nt = n + 2.0;
       const dMax = d * (d <= 0.8 ? 1.01 : d <= 10 ? 1.015 : 1.021);
       const Lc = nt * dMax;
       const Sa = n * (0.0015 * (D ** 2 / d) + 0.1 * d);
-      const L0 = Math.ceil((Lc + Sa + params.s2 + 1.5) * 2) / 2;
+      const L0 = Math.ceil((Lc + Sa + s2Alvo + 1.5) * 2) / 2;
       if (L0 > 350) continue;
 
       const res = calcularCompressao({
@@ -66,8 +82,8 @@ export function otimizarMolaCompressaoTS(params: {
         n: Math.round(n * 100) / 100,
         L0,
         tempC: params.tempC,
-        s1: 0,
-        s2: params.s2,
+        s1: Math.round(s1Alvo * 100) / 100,
+        s2: Math.round(s2Alvo * 100) / 100,
         fabricacao: "enrolada_a_frio",
         extremidade: "fechada_retificada",
         regime: "estatico",

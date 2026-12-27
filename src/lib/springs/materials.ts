@@ -12,6 +12,7 @@ export interface MaterialMola {
   rmMinMpa?: number;
   alphaDilatacao: number; // 1/°C
   curvaGTemp?: Array<[number, number]>;
+  tempMinRecomendadaC?: number;
   tempMaxRecomendadaC?: number;
   composicaoPct?: Record<string, string>;
   observacao?: string;
@@ -51,6 +52,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 1250,
     poisson: 0.3,
     alphaDilatacao: 12.0e-6,
+    tempMaxRecomendadaC: 80,
   },
   EN_10270_2_VD: {
     chave: "EN_10270_2_VD",
@@ -64,6 +66,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 1150,
     poisson: 0.3,
     alphaDilatacao: 12.0e-6,
+    tempMaxRecomendadaC: 160,
   },
   EN_10270_3_14462: {
     chave: "EN_10270_3_14462",
@@ -77,6 +80,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 1000,
     poisson: 0.3,
     alphaDilatacao: 16.0e-6,
+    tempMaxRecomendadaC: 250,
   },
   EN_10270_3_14568: {
     chave: "EN_10270_3_14568",
@@ -90,6 +94,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 1050,
     poisson: 0.3,
     alphaDilatacao: 16.0e-6,
+    tempMaxRecomendadaC: 300,
   },
   NIMONIC_90: {
     chave: "NIMONIC_90",
@@ -103,6 +108,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 780,
     poisson: 0.3,
     alphaDilatacao: 13.4e-6,
+    tempMaxRecomendadaC: 500,
     curvaGTemp: [
       [20, 82_500],
       [300, 75_500],
@@ -121,6 +127,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 1100,
     poisson: 0.3,
     alphaDilatacao: 12.0e-6,
+    tempMaxRecomendadaC: 120,
   },
   EN_10270_3_14310: {
     chave: "EN_10270_3_14310",
@@ -134,6 +141,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 980,
     poisson: 0.3,
     alphaDilatacao: 16.0e-6,
+    tempMaxRecomendadaC: 250,
   },
   EN_10270_3_14401: {
     chave: "EN_10270_3_14401",
@@ -147,6 +155,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 950,
     poisson: 0.3,
     alphaDilatacao: 16.0e-6,
+    tempMaxRecomendadaC: 250,
   },
   EN_10270_3_14539: {
     chave: "EN_10270_3_14539",
@@ -160,6 +169,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 900,
     poisson: 0.3,
     alphaDilatacao: 16.0e-6,
+    tempMaxRecomendadaC: 250,
   },
   EN_12166_CUSN6: {
     chave: "EN_12166_CUSN6",
@@ -173,6 +183,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 600,
     poisson: 0.34,
     alphaDilatacao: 17.5e-6,
+    tempMaxRecomendadaC: 100,
   },
   EN_12166_CUBE2: {
     chave: "EN_12166_CUBE2",
@@ -186,6 +197,7 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 780,
     poisson: 0.3,
     alphaDilatacao: 17.5e-6,
+    tempMaxRecomendadaC: 150,
   },
   SAE_5160: {
     chave: "SAE_5160",
@@ -225,4 +237,37 @@ export function temperaturaForaCurva(mat: MaterialMola, tempC: number): boolean 
   if (!mat.curvaGTemp?.length) return false;
   const temperaturas = mat.curvaGTemp.map(([t]) => t);
   return tempC < Math.min(...temperaturas) || tempC > Math.max(...temperaturas);
+}
+
+export interface MaterialSugerido {
+  codigo: string;
+  nome: string;
+  norma: string;
+  tempMaxC: number;
+}
+
+export function sugerirMateriaisParaTemperatura(
+  tempC: number,
+  codigoAtual: string,
+  banco: Record<string, MaterialMola>,
+  ambiente?: "OLEO" | "VAPOR" | "LIVRE"
+): MaterialSugerido[] {
+  return Object.entries(banco)
+    .filter(([codigo, mat]) => {
+      if (codigo === codigoAtual) return false;
+      const tMax = mat.tempMaxRecomendadaC ?? 80;
+      const tMin = mat.tempMinRecomendadaC ?? -30;
+      if (tempC > tMax || tempC < tMin) return false;
+      if (ambiente === "VAPOR") {
+        return codigo === "NIMONIC_90" || mat.norma.includes("10270-3");
+      }
+      return true;
+    })
+    .map(([codigo, mat]) => ({
+      codigo,
+      nome: mat.nome,
+      norma: mat.norma,
+      tempMaxC: mat.tempMaxRecomendadaC ?? 80,
+    }))
+    .sort((a, b) => a.tempMaxC - b.tempMaxC);
 }

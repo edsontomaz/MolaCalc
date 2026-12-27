@@ -70,6 +70,49 @@ export function resolverToleranciaFio(
   };
 }
 
+export type StatusTermico = "OK" | "ALERTA_BAIXA_TEMP" | "BLOQUEADO_ALTA_TEMP";
+
+export interface VerificacaoTermica {
+  status: StatusTermico;
+  bloqueado: boolean;
+  tempC: number;
+  tempMinC: number;
+  tempMaxC: number;
+  mensagem: string | null;
+}
+
+export function verificarLimiteTermico(
+  tempC: number,
+  material: MaterialMola
+): VerificacaoTermica {
+  const tempMaxC = material.tempMaxRecomendadaC ?? 80;
+  const tempMinC = material.tempMinRecomendadaC ?? -30;
+
+  if (tempC > tempMaxC) {
+    return {
+      status: "BLOQUEADO_ALTA_TEMP",
+      bloqueado: true,
+      tempC,
+      tempMinC,
+      tempMaxC,
+      mensagem: `Temperatura (${tempC} °C) excede o limite de referência de ${material.nome} (${tempMaxC} °C). Limites de tensão (τ_adm / FS) não são válidos nessa condição.`,
+    };
+  }
+
+  if (tempC < tempMinC) {
+    return {
+      status: "ALERTA_BAIXA_TEMP",
+      bloqueado: false,
+      tempC,
+      tempMinC,
+      tempMaxC,
+      mensagem: `Temperatura abaixo de ${tempMinC} °C: considerar redução da resistência ao impacto ao entalhe (EN 13906-1 §6.4).`,
+    };
+  }
+
+  return { status: "OK", bloqueado: false, tempC, tempMinC, tempMaxC, mensagem: null };
+}
+
 export interface VerificacaoTensoes {
   estaticoOk: boolean | null;
   dinamicoOk: boolean | null;
@@ -338,6 +381,7 @@ export interface MolaCompressaoResult {
   origemTauCZul: string;
   fsAlvo: number;
   fsReal: number | null;
+  verificacaoTermica: VerificacaoTermica;
   verificacaoTensoes: VerificacaoTensoes;
   alertas: string[];
   avisos: string[];
@@ -643,6 +687,7 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
     palmgrenMiner = { dano_total_D: round(dano, 4), aprovado: dano < 1, blocos };
   }
 
+  const verificacaoTermica = verificarLimiteTermico(inp.tempC, mat);
   const verificacaoTensoes = verificarTensoesSeparadas({
     regime: inp.regime === "dinamico" ? "DINAMICO" : "ESTATICO",
     fabricacao: inp.fabricacao === "enrolada_a_quente" ? "QUENTE" : "FRIO",
@@ -843,6 +888,7 @@ export function calcularCompressao(inp: MolaCompressaoInput): MolaCompressaoResu
     origemTauCZul,
     fsAlvo: round(fsAlvo, 2),
     fsReal,
+    verificacaoTermica,
     verificacaoTensoes,
     palmgrenMiner,
     avisos,
