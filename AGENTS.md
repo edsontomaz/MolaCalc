@@ -1,7 +1,15 @@
 # AGENTS.md — molacalc
 ## Registro de modificações
 ##
-REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha É sua sorte foi de base não dava cola tipo dá uma força grande causa da briga do slajo também pode pensar que o tá negativo se retudo se que a chance do vale tinha que delegar a pedido para ver os guite que eu fiz no dia do casamento recurá lo partindo a cara a gente podia comprar vazia não preparou jantar baixo e ler se tu quiseres eu te ajuda até porque; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
+REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
+
+- 2026-12-26 — Separação visual entre Status de Dimensionamento (sempre visível: Crítico / Ressalva Normativa / Aprovado) e Premissas Preliminares de Projeto (recolhido em <details>) na aba Compressão em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
+
+- 2026-12-26 — Limpeza de texto acidental na REGRA PERMANENTE de AGENTS.md e atualização da contagem de testes (8/8) em Andamento.md — main — revisão direta
+
+- 2026-12-26 — Adição do material SAE_5160 (ASTM A29/A29M-20 / A322 / A304-11 ref. EN 10089) em src/lib/springs/materials.ts e molas_engine.py — main — npx tsc --noEmit + npm test + pytest -v
+
+- 2026-12-26 — Limpeza de texto acidental em AGENTS.md e Andamento.md e atualização da contagem de testes (8/8) — main — revisão via git diff
 
 - 2026-12-26 — Atualização de Andamento.md unificando as entregas de 2026-12-26 e adicionando o bloco de execução local do Next.js (npm run dev, tsc e npm test) — correcao-validacao-molas — revisão direta
 

@@ -763,93 +763,117 @@ export default function HomePage() {
                 );
               })()}
 
-              {/* Alertas de curso com severidade separada (sn amarelo vs. sc vermelho) */}
+              {/* 1. Status de Dimensionamento + 2. Premissas Preliminares (recolhível) */}
               {(() => {
-                type NivelAlerta = "info" | "warning" | "error";
-                const alertasCurso: Array<{ nivel: NivelAlerta; texto: string }> = [];
                 const sn = resComp.geometria.sn_mm;
                 const sc = resComp.geometria.sc_mm;
-                const Lc = resComp.geometria.Lc_mm;
                 const sOp = s1 + cursoOpH;
 
+                const errosCriticos: string[] = [];
+                const avisosNormativosCurso: string[] = [];
+                const avisosPreliminares: string[] = [...resComp.avisos];
+
+                // 1. Erros críticos físicos (bloco sólido, flambagem e demais alertas do motor)
                 if (s2 > sc) {
-                  alertasCurso.push({
-                    nivel: "error",
-                    texto: `Crítico: s2 (${s2.toFixed(2)} mm) ultrapassa sc (${sc.toFixed(2)} mm) — mola em bloco (Lbl = ${Lc.toFixed(2)} mm).`,
-                  });
-                } else if (s2 > sn) {
-                  alertasCurso.push({
-                    nivel: "warning",
-                    texto: `Aviso normativo: s2 (${s2.toFixed(2)} mm) ultrapassa sn (${sn.toFixed(2)} mm), mas ainda há ${(Lc > 0 ? L0 - s2 - Lc : sc - s2).toFixed(2)} mm de folga antes do bloco.`,
-                  });
+                  errosCriticos.push(`Curso s2 (${s2.toFixed(2)} mm) atinge/ultrapassa o bloco sc (${sc.toFixed(2)} mm).`);
+                }
+                if (cursoOpH > 0 && sOp > sc) {
+                  errosCriticos.push(`Operação s1 + h (${sOp.toFixed(2)} mm) ultrapassa o bloco sc (${sc.toFixed(2)} mm).`);
+                }
+                if (!resComp.flambagem.estavel) {
+                  errosCriticos.push(`Risco de flambagem: s2 (${s2.toFixed(2)} mm) ≥ sK (${resComp.flambagem.sK_mm} mm).`);
+                }
+                for (const al of resComp.alertas) {
+                  if (al.startsWith("Curso s2=") || al.startsWith("Risco de flambagem:")) continue;
+                  errosCriticos.push(al);
                 }
 
-                if (cursoOpH > 0) {
-                  if (sOp > sc) {
-                    alertasCurso.push({
-                      nivel: "error",
-                      texto: `Crítico: operação s1 + h (${sOp.toFixed(2)} mm) ultrapassa sc (${sc.toFixed(2)} mm) — fisicamente impossível.`,
-                    });
-                  } else if (sOp > sn) {
-                    alertasCurso.push({
-                      nivel: "warning",
-                      texto: `Aviso normativo: operação s1 + h (${sOp.toFixed(2)} mm) ultrapassa sn (${sn.toFixed(2)} mm) pela EN 13906-1:2013.`,
-                    });
-                  }
+                // 2. Avisos normativos de folga mínima Sa (sn < s ≤ sc)
+                if (s2 <= sc && s2 > sn) {
+                  avisosNormativosCurso.push(
+                    `Curso s2 (${s2.toFixed(2)} mm) ultrapassa o limite recomendado sn (${sn.toFixed(2)} mm) da EN 13906-1, restando ${(sc - s2).toFixed(2)} mm até o bloco.`
+                  );
+                }
+                if (cursoOpH > 0 && sOp <= sc && sOp > sn) {
+                  avisosNormativosCurso.push(
+                    `Operação s1 + h (${sOp.toFixed(2)} mm) ultrapassa sn (${sn.toFixed(2)} mm) pela EN 13906-1.`
+                  );
                 }
 
-                if (alertasCurso.length === 0) return null;
                 return (
-                  <div className="space-y-1.5">
-                    {alertasCurso.map((al, idx) => (
-                      <div
-                        key={idx}
-                        className={`flex items-start gap-2 rounded-md border px-4 py-2.5 text-xs ${
-                          al.nivel === "error"
-                            ? "border-red-400 bg-red-50 text-red-900 dark:border-red-700/70 dark:bg-red-950/40 dark:text-red-200"
-                            : "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200"
-                        }`}
-                      >
-                        <AlertTriangle
-                          className={`mt-0.5 h-4 w-4 shrink-0 ${
-                            al.nivel === "error"
-                              ? "text-red-600 dark:text-red-400"
-                              : "text-amber-600 dark:text-amber-400"
-                          }`}
-                        />
-                        <span>{al.texto}</span>
+                  <div className="space-y-2.5">
+                    {/* 1. Status de Dimensionamento (sempre visível) */}
+                    {errosCriticos.length > 0 ? (
+                      <div className="rounded-xl border border-red-500/70 bg-red-50 p-3.5 text-red-950 dark:border-red-500/50 dark:bg-red-950/30 dark:text-red-200">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">
+                          Atenção Crítica — Revisar Dimensionamento
+                        </p>
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs">
+                          {errosCriticos.map((msg, idx) => (
+                            <li key={`err-${idx}`}>{msg}</li>
+                          ))}
+                        </ul>
                       </div>
-                    ))}
+                    ) : avisosNormativosCurso.length > 0 ? (
+                      <div className="rounded-xl border border-amber-500/60 bg-amber-50 p-3.5 text-amber-950 dark:border-amber-500/50 dark:bg-amber-950/30 dark:text-amber-200">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                          Dimensionamento Viável com Ressalva Normativa (EN 13906-1)
+                        </p>
+                        <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs">
+                          {avisosNormativosCurso.map((msg, idx) => (
+                            <li key={`warn-${idx}`}>{msg}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-emerald-500/60 bg-emerald-50 p-3.5 text-emerald-950 dark:border-emerald-500/50 dark:bg-emerald-950/30 dark:text-emerald-200">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+                          Dimensionamento Aprovado (Geometria, Forças, Curso e Flambagem)
+                        </p>
+                        <p className="mt-1 text-xs opacity-90">
+                          Critérios físicos e limites de curso atendidos para a condição simulada.
+                        </p>
+                      </div>
+                    )}
+
+                    {usarCiclos && espectroValido && resComp.palmgrenMiner && (
+                      <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                        Dano estimado de Palmgren–Miner: D = <b>{resComp.palmgrenMiner.dano_total_D}</b> — resultado simplificado, requer validação dos dados de fadiga.
+                      </div>
+                    )}
+                    {usarCiclos && !espectroValido && (
+                      <p role="alert" className="text-sm text-red-700">
+                        Dano não calculado: corrija os dados do bloco de ciclos.
+                      </p>
+                    )}
+
+                    {/* 2. Premissas Preliminares / Checklist de Cotação e Homologação (recolhido por padrão) */}
+                    {avisosPreliminares.length > 0 && (
+                      <details className="group rounded-xl border border-slate-200 bg-slate-50/80 p-3 text-slate-700 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
+                        <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-slate-700 select-none dark:text-slate-200">
+                          <span>
+                            Premissas preliminares de projeto ({avisosPreliminares.length} itens para confirmar na cotação / fornecedor)
+                          </span>
+                          <span className="ml-2 text-[11px] text-slate-500 transition-transform group-open:rotate-180 dark:text-slate-400">
+                            ▼
+                          </span>
+                        </summary>
+
+                        <div className="mt-2.5 border-t border-slate-200 pt-2.5 text-xs dark:border-slate-700">
+                          <ul className="list-disc space-y-1.5 pl-4 text-slate-600 dark:text-slate-300">
+                            {avisosPreliminares.map((aviso, idx) => (
+                              <li key={`prelim-${idx}`}>{aviso}</li>
+                            ))}
+                          </ul>
+                          <p className="mt-2.5 rounded-lg bg-white/80 p-2 text-[11px] text-slate-500 dark:bg-slate-900/60 dark:text-slate-400">
+                            <strong>Dica para emissão de desenho:</strong> especifique na nota técnica a norma do fio (ex.: DIN 2076 C / EN 10218-2), o grau de tolerância (DIN 2095), a pré-acomodação a bloco (<em>presetting</em>) e o regime de trabalho para validação do fabricante.
+                          </p>
+                        </div>
+                      </details>
+                    )}
                   </div>
                 );
               })()}
-
-              {/* Status */}
-              {resComp.alertas.length === 0 ? (
-                <div className="flex items-center gap-2 rounded-md border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-                  <CheckCircle2 className="h-5 w-5 shrink-0" />
-                  <span>Nenhum limite implementado foi excedido. O projeto requer validação técnica.</span>
-                </div>
-              ) : (
-                <div className="space-y-1.5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                  {resComp.alertas.map((a, i) => (
-                    <div key={i} className="flex items-start gap-2">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                      <span>{a}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {usarCiclos && espectroValido && resComp.palmgrenMiner && <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                Dano estimado de Palmgren–Miner: D = <b>{resComp.palmgrenMiner.dano_total_D}</b> — resultado simplificado, requer validação dos dados de fadiga.
-              </div>}
-              {usarCiclos && !espectroValido && <p role="alert" className="text-sm text-red-700">Dano não calculado: corrija os dados do bloco de ciclos.</p>}
-
-              <div role="status" className="space-y-1 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                <strong>Validação técnica pendente</strong>
-                {resComp.avisos.map((aviso, i) => <p key={i}>{aviso}</p>)}
-              </div>
 
               {/* Resumo normativo */}
               <div className="rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300">

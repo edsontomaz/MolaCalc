@@ -241,6 +241,12 @@ BANCO_MATERIAIS: Dict[str, MaterialMola] = {
         e_20=206_000.0, g_20=78_500.0, densidade=7.85,
         fator_temp_r=0.25e-3, tau_adm_padrao=750.0, sigma_adm_padrao=1100.0,
     ),
+    "SAE_5160": MaterialMola(
+        nome="SAE 5160 (Aço-Mola Cr — ASTM A29 / A322)",
+        norma="SAE J404 / ASTM A29/A29M-20 / ASTM A322 (ref. EN 10089)",
+        e_20=206_000.0, g_20=78_500.0, densidade=7.85,
+        fator_temp_r=0.25e-3, tau_adm_padrao=750.0, sigma_adm_padrao=1100.0,
+    ),
     "EN_10270_3_14310": MaterialMola(
         nome="Inox X10CrNi18-8 (1.4310, cond. HT)",
         norma="EN 10270-3",

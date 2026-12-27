@@ -12,6 +12,9 @@ export interface MaterialMola {
   rmMinMpa?: number;
   alphaDilatacao: number; // 1/°C
   curvaGTemp?: Array<[number, number]>;
+  tempMaxRecomendadaC?: number;
+  composicaoPct?: Record<string, string>;
+  observacao?: string;
 }
 
 export function shearModulus(mat: MaterialMola, tempC: number): number {
@@ -183,6 +186,30 @@ export const BANCO_MATERIAIS: Record<string, MaterialMola> = {
     sigmaAdmPadrao: 780,
     poisson: 0.3,
     alphaDilatacao: 17.5e-6,
+  },
+  SAE_5160: {
+    chave: "SAE_5160",
+    nome: "SAE 5160 (Aço-Mola Cr — ASTM A29 / A322)",
+    norma: "SAE J404 / ASTM A29/A29M-20 / ASTM A322 (ref. EN 10089)",
+    e20: 206_000,
+    g20: 78_500,
+    densidade: 7.85,
+    fatorTempR: 0.25e-3,
+    tauAdmPadrao: 750,
+    sigmaAdmPadrao: 1100,
+    poisson: 0.3,
+    alphaDilatacao: 11.5e-6,
+    tempMaxRecomendadaC: 120,
+    composicaoPct: {
+      C: "0.56-0.64",
+      Mn: "0.75-1.00",
+      P: "≤0.035",
+      S: "≤0.040",
+      Si: "0.15-0.35",
+      Cr: "0.70-0.90",
+    },
+    observacao:
+      "Valores elásticos e limites em bloco (Fig. 7 EN 13906-1) referenciados em EN 10089. Confirmar Rm e dureza após têmpera/revenimento no certificado do lote; para faixa H-band, especificar 5160H (ASTM A304-11, UNS H 51600).",
   },
 };
 
