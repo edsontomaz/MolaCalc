@@ -3,6 +3,10 @@
 ##
 REGRA PERMANENTE: toda modificação concluída no projeto deve ganhar aqui uma linha — `- AAAA-MM-DD — o quê — commit/branch — validação`, com uma linha em branco entre registros. Entradas mais novas no topo. Manter cada entrada em uma linha; a seção "Estado em" abaixo pode ser removida quando ficar redundante ao registro.
 
+- 2026-12-27 — Expansão do dicionário HELP_CAMPOS e aplicação dos tooltips FieldHelp (?) em todos os campos das abas Tração, Torção, Mola Prato e Otimização em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
+
+- 2026-12-27 — Adição do componente FieldHelp (? com tooltip acessível via hover/foco/clique e Esc) e prop help opcional em NumField com dicionário HELP_CAMPOS em src/app/page.tsx — main — npx tsc --noEmit (exit 0)
+
 - 2026-12-27 — Extensão do bloqueio térmico, alerta de baixa temperatura e troca rápida de materiais compatíveis (AlertaTermicoCard) para as abas Tração, Torção, Mola Prato e Otimização (com travamento do botão Executar Otimização) em src/app/page.tsx — main — npx tsc --noEmit + npm test
 
 - 2026-12-27 — Padronização da entrada de temperatura com slider range (20 a 550 °C, step 5) nas abas Tração, Torção, Mola Prato e Otimização igual à aba Compressão em src/app/page.tsx — main — npx tsc --noEmit (exit 0)

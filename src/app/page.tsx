@@ -37,6 +37,61 @@ import { CompressionCharts, DiscSpringChart, TensionChart, TorsionChart } from "
 
 type AbaAtiva = "compressao" | "tracao" | "torcao" | "prato" | "otimizacao";
 
+const HELP_CAMPOS = {
+  material: "Liga metálica da mola. Define G(T), E(T), densidade e o limite térmico de referência.",
+  temperatura: "Temperatura de operação em °C. Reduz G(T) e calcula a dilatação térmica De/Di. Bloqueia a aprovação se ultrapassar o limite do material.",
+  d: "Diâmetro nominal do fio ou barra (mm). Quanto maior, maior a rigidez R.",
+  Dm: "Diâmetro médio das espiras (mm): Dm = (De + Di) / 2. Define o índice w = Dm / d.",
+  n: "Número de espiras ativas (que efetivamente trabalham/fletem na carga).",
+  nt: "Número total de espiras. Deixe 0 para cálculo automático conforme o tipo de extremidade.",
+  L0: "Comprimento livre da mola (sem carga aplicada), em mm.",
+  fs: "Fator de segurança alvo aplicado na verificação da tensão admissível.",
+  L1: "Altura da mola na pré-carga P1 (L1 = L0 − s1).",
+  s1: "Deflexão na pré-carga P1 (s1 = L0 − L1).",
+  L2: "Altura da mola na carga máxima de trabalho P2 (L2 = L0 − s2).",
+  s2: "Deflexão na carga máxima de trabalho P2 (s2 = L0 − L2).",
+  cursoUtil: "Diferença de curso entre os pontos P1 e P2 (s2 − s1).",
+  cursoOpH: "Curso de operação adicional a partir da pré-carga (s_op = s1 + h). Usado para checar proximidade do bloco (Lbl / Lc).",
+  grau: "Grau de tolerância DIN 2095: 1 = alta precisão (Q=0,63), 2 = padrão (Q=1,00), 3 = amplo (Q=1,60).",
+  regime: "Estático (carga constante / poucos ciclos) ou dinâmico (ciclos repetidos / fadiga).",
+  fabricacao: "Enrolada a frio (EN 10270) ou a quente (EN 10089). Altera o critério de tensão em bloco (τc_zul).",
+  tolFio: "Classe de tolerância do diâmetro do fio usada para calcular d_max e o comprimento sólido Lc.",
+  extremidade: "Define se as pontas são retificadas (Fig. 1) ou sem retífica (Fig. 2), alterando nt e Lc.",
+
+  // Tração (EN 13906-2)
+  trF0: "Pré-tensão inicial entre espiras fechadas (N), antes de a mola começar a abrir.",
+  trS: "Alongamento (curso de trabalho) da mola a partir de L0 (mm).",
+
+  // Torção (EN 13906-3)
+  toAng: "Ângulo de trabalho/deflexão angular em graus (°).",
+  toBraco: "Comprimento do braço de alavanca onde a força é aplicada (mm).",
+
+  // Mola Prato (DIN 2092 / DIN 2093)
+  prDe: "Diâmetro externo do prato (mm).",
+  prDi: "Diâmetro interno (furo) do prato (mm).",
+  prT: "Espessura da chapa do prato (mm).",
+  prH0: "Altura interna cônica livre do prato: h0 = L0 − t (mm).",
+  prS: "Deflexão aplicada por prato (mm).",
+  prTipoEmp: "Único (1S×1P), Série (soma cursos), Paralelo (soma forças) ou Misto.",
+  prSerie: "Quantidade de pratos ou pacotes empilhados em série (multiplica o curso).",
+  prPar: "Quantidade de pratos sobrepostos no mesmo sentido em paralelo (multiplica a força).",
+  prSerieNorma: "Série construtiva DIN 2093 (A, B ou C), do prato mais rígido para o mais flexível.",
+
+  // Otimização
+  optTipo: "Tipo de mola que o otimizador vai dimensionar.",
+  optModoComp: "2 pontos trava R = (F2 − F1)/h (EN 13906-1 §5); 1 ponto usa R = F2/s2.",
+  optF1: "Força mínima de pré-carga desejada na posição inicial (N).",
+  optF2: "Força máxima desejada na posição final (N).",
+  optS2: "Deflexão total alvo na força F2 (mm) — usado no modo 1 ponto.",
+  optH: "Curso de operação desejado entre F1 e F2 (mm).",
+  optTrFmax: "Força máxima de tração desejada no fim do curso (N).",
+  optToM: "Torque/momento alvo no ângulo especificado (N·mm).",
+  optPrF: "Força total desejada para o conjunto de pratos (N).",
+  optPrS: "Curso total desejado para a pilha de pratos (mm).",
+  optPrDeMax: "Limite máximo para o diâmetro externo do prato (0 = sem restrição).",
+  optObj: "Critério de busca: menor massa ou menor tensão de trabalho.",
+};
+
 export default function HomePage() {
   const [aba, setAba] = useState<AbaAtiva>("compressao");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -541,7 +596,10 @@ export default function HomePage() {
               </div>
 
               <div>
-                <label className="text-xs text-slate-400">Material (11 ligas)</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Material (12 ligas)</span>
+                  <FieldHelp text={HELP_CAMPOS.material} label="Material" />
+                </label>
                 <select
                   value={matKey}
                   onChange={(e) => setMatKey(e.target.value)}
@@ -556,9 +614,12 @@ export default function HomePage() {
               </div>
 
               <div>
-                <div className="flex justify-between text-xs text-slate-400">
-                  <span>Temperatura [°C]</span>
-                  <span className="font-mono text-sky-400">{tempC} °C</span>
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center">
+                    Temperatura [°C]
+                    <FieldHelp text={HELP_CAMPOS.temperatura} label="Temperatura" />
+                  </span>
+                  <span className="font-mono text-[#00579D] dark:text-sky-400">{tempC} °C</span>
                 </div>
                 <input
                   type="range"
@@ -572,32 +633,35 @@ export default function HomePage() {
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="Fio d [mm]" value={d} step={0.5} onChange={setD} />
-                <NumField label="Dm [mm]" value={D} step={0.5} onChange={setDm} />
-                <NumField label="Espiras Ativas n" value={n} step={0.5} onChange={setN} />
-                <NumField label="Espiras Totais nt (0=auto)" value={ntIn} step={0.5} onChange={setNtIn} />
-                <NumField label="L0 [mm]" value={L0} step={1} onChange={setL0} />
-                <NumField label="Fator de Segurança (FS)" value={fsAlvo} step={0.05} onChange={setFsAlvo} />
+                <NumField label="Fio d [mm]" value={d} step={0.5} onChange={setD} help={HELP_CAMPOS.d} />
+                <NumField label="Dm [mm]" value={D} step={0.5} onChange={setDm} help={HELP_CAMPOS.Dm} />
+                <NumField label="Espiras Ativas n" value={n} step={0.5} onChange={setN} help={HELP_CAMPOS.n} />
+                <NumField label="Espiras Totais nt (0=auto)" value={ntIn} step={0.5} onChange={setNtIn} help={HELP_CAMPOS.nt} />
+                <NumField label="L0 [mm]" value={L0} step={1} onChange={setL0} help={HELP_CAMPOS.L0} />
+                <NumField label="Fator de Segurança (FS)" value={fsAlvo} step={0.05} onChange={setFsAlvo} help={HELP_CAMPOS.fs} />
                 <NumField
                   label="L1 [mm] (L0 - s1)"
                   value={Math.round((L0 - s1) * 1000) / 1000}
                   step={1}
                   onChange={(val) => setS1(Math.max(0, Math.round((L0 - val) * 1000) / 1000))}
+                  help={HELP_CAMPOS.L1}
                 />
-                <NumField label="s1 [mm] (L0 - L1)" value={s1} step={1} onChange={setS1} />
+                <NumField label="s1 [mm] (L0 - L1)" value={s1} step={1} onChange={setS1} help={HELP_CAMPOS.s1} />
                 <NumField
                   label="L2 [mm] (L0 - s2)"
                   value={Math.round((L0 - s2) * 1000) / 1000}
                   step={1}
                   onChange={(val) => setS2(Math.max(0, Math.round((L0 - val) * 1000) / 1000))}
+                  help={HELP_CAMPOS.L2}
                 />
-                <NumField label="s2 [mm] (L0 - L2)" value={s2} step={1} onChange={setS2} />
+                <NumField label="s2 [mm] (L0 - L2)" value={s2} step={1} onChange={setS2} help={HELP_CAMPOS.s2} />
                 <div className="col-span-2">
                   <NumField
                     label="Curso [mm] (s2 - s1)"
                     value={Math.round((s2 - s1) * 1000) / 1000}
                     step={1}
                     onChange={(hVal) => setS2(Math.max(0, Math.round((s1 + hVal) * 1000) / 1000))}
+                    help={HELP_CAMPOS.cursoUtil}
                   />
                 </div>
                 <div className="col-span-2">
@@ -606,13 +670,17 @@ export default function HomePage() {
                     value={cursoOpH}
                     step={0.5}
                     onChange={(v) => setCursoOpH(Math.max(0, v))}
+                    help={HELP_CAMPOS.cursoOpH}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-slate-500 dark:text-slate-400">Grau DIN 2095</label>
+                  <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                    <span>Grau DIN 2095</span>
+                    <FieldHelp text={HELP_CAMPOS.grau} label="Grau DIN 2095" />
+                  </label>
                   <select
                     value={grau}
                     onChange={(e) => setGrau(Number(e.target.value) as GrauDIN2095)}
@@ -624,7 +692,10 @@ export default function HomePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-slate-500 dark:text-slate-400">Regime</label>
+                  <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                    <span>Regime</span>
+                    <FieldHelp text={HELP_CAMPOS.regime} label="Regime" />
+                  </label>
                   <select
                     value={regime}
                     onChange={(e) => setRegime(e.target.value as RegimeCarga)}
@@ -638,7 +709,10 @@ export default function HomePage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-slate-500 dark:text-slate-400">Fabricação</label>
+                  <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                    <span>Fabricação</span>
+                    <FieldHelp text={HELP_CAMPOS.fabricacao} label="Fabricação" />
+                  </label>
                   <select
                     value={fabricacao}
                     onChange={(e) => setFabricacao(e.target.value as TipoFabricacao)}
@@ -649,7 +723,10 @@ export default function HomePage() {
                   </select>
                 </div>
                 <div>
-                  <label className="text-xs text-slate-500 dark:text-slate-400">Tol. Fio EN 10218-2</label>
+                  <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                    <span>Tol. Fio EN 10218-2</span>
+                    <FieldHelp text={HELP_CAMPOS.tolFio} label="Tol. Fio" />
+                  </label>
                   <select
                     value={classeTol}
                     onChange={(e) => setClasseTol(e.target.value as ClasseToleranciaFio)}
@@ -665,7 +742,10 @@ export default function HomePage() {
               </div>
 
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Tipo de extremidade</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Tipo de extremidade</span>
+                  <FieldHelp text={HELP_CAMPOS.extremidade} label="Tipo de extremidade" />
+                </label>
                 <select
                   value={extremidade}
                   onChange={(e) => setExtremidade(e.target.value as TipoExtremidade)}
@@ -1097,7 +1177,10 @@ export default function HomePage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Material</span>
+                  <FieldHelp text={HELP_CAMPOS.material} label="Material" />
+                </label>
                 <select
                   value={matOutro}
                   onChange={(e) => setMatOutro(e.target.value)}
@@ -1112,7 +1195,10 @@ export default function HomePage() {
               </div>
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span>Temperatura [°C]</span>
+                  <span className="flex items-center">
+                    Temperatura [°C]
+                    <FieldHelp text={HELP_CAMPOS.temperatura} label="Temperatura" />
+                  </span>
                   <span className="font-mono text-[#00579D] dark:text-sky-400">{tempOutro} °C</span>
                 </div>
                 <input
@@ -1126,12 +1212,12 @@ export default function HomePage() {
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="Fio d [mm]" value={trD} step={0.5} onChange={setTrD} />
-                <NumField label="Dm [mm]" value={trDm} step={1} onChange={setTrDm} />
-                <NumField label="Espiras Ativas n" value={trN} step={0.5} onChange={setTrN} />
-                <NumField label="L0 [mm]" value={trL0} step={1} onChange={setTrL0} />
-                <NumField label="Pré-tensão F0 [N]" value={trF0} step={5} onChange={setTrF0} />
-                <NumField label="Curso s [mm]" value={trS} step={1} onChange={setTrS} />
+                <NumField label="Fio d [mm]" value={trD} step={0.5} onChange={setTrD} help={HELP_CAMPOS.d} />
+                <NumField label="Dm [mm]" value={trDm} step={1} onChange={setTrDm} help={HELP_CAMPOS.Dm} />
+                <NumField label="Espiras Ativas n" value={trN} step={0.5} onChange={setTrN} help={HELP_CAMPOS.n} />
+                <NumField label="L0 [mm]" value={trL0} step={1} onChange={setTrL0} help={HELP_CAMPOS.L0} />
+                <NumField label="Pré-tensão F0 [N]" value={trF0} step={5} onChange={setTrF0} help={HELP_CAMPOS.trF0} />
+                <NumField label="Curso s [mm]" value={trS} step={1} onChange={setTrS} help={HELP_CAMPOS.trS} />
               </div>
             </aside>
 
@@ -1196,7 +1282,10 @@ export default function HomePage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Material</span>
+                  <FieldHelp text={HELP_CAMPOS.material} label="Material" />
+                </label>
                 <select
                   value={matOutro}
                   onChange={(e) => setMatOutro(e.target.value)}
@@ -1211,7 +1300,10 @@ export default function HomePage() {
               </div>
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span>Temperatura [°C]</span>
+                  <span className="flex items-center">
+                    Temperatura [°C]
+                    <FieldHelp text={HELP_CAMPOS.temperatura} label="Temperatura" />
+                  </span>
                   <span className="font-mono text-[#00579D] dark:text-sky-400">{tempOutro} °C</span>
                 </div>
                 <input
@@ -1225,11 +1317,11 @@ export default function HomePage() {
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="Fio d [mm]" value={toD} step={0.5} onChange={setToD} />
-                <NumField label="Dm [mm]" value={toDm} step={1} onChange={setToDm} />
-                <NumField label="Espiras Ativas n" value={toN} step={0.5} onChange={setToN} />
-                <NumField label="Ângulo α [°]" value={toAng} step={5} onChange={setToAng} />
-                <NumField label="Braço [mm]" value={toBraco} step={1} onChange={setToBraco} />
+                <NumField label="Fio d [mm]" value={toD} step={0.5} onChange={setToD} help={HELP_CAMPOS.d} />
+                <NumField label="Dm [mm]" value={toDm} step={1} onChange={setToDm} help={HELP_CAMPOS.Dm} />
+                <NumField label="Espiras Ativas n" value={toN} step={0.5} onChange={setToN} help={HELP_CAMPOS.n} />
+                <NumField label="Ângulo α [°]" value={toAng} step={5} onChange={setToAng} help={HELP_CAMPOS.toAng} />
+                <NumField label="Braço [mm]" value={toBraco} step={1} onChange={setToBraco} help={HELP_CAMPOS.toBraco} />
               </div>
             </aside>
 
@@ -1294,7 +1386,10 @@ export default function HomePage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Material</span>
+                  <FieldHelp text={HELP_CAMPOS.material} label="Material" />
+                </label>
                 <select
                   value={matOutro}
                   onChange={(e) => setMatOutro(e.target.value)}
@@ -1309,7 +1404,10 @@ export default function HomePage() {
               </div>
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span>Temperatura [°C]</span>
+                  <span className="flex items-center">
+                    Temperatura [°C]
+                    <FieldHelp text={HELP_CAMPOS.temperatura} label="Temperatura" />
+                  </span>
                   <span className="font-mono text-[#00579D] dark:text-sky-400">{tempOutro} °C</span>
                 </div>
                 <input
@@ -1323,14 +1421,17 @@ export default function HomePage() {
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <NumField label="De [mm]" value={prDe} step={1} onChange={setPrDe} />
-                <NumField label="Di [mm]" value={prDi} step={0.5} onChange={setPrDi} />
-                <NumField label="Espessura t [mm]" value={prT} step={0.2} onChange={setPrT} />
-                <NumField label="Altura h0 [mm]" value={prH0} step={0.1} onChange={setPrH0} />
-                <NumField label="Deflexão s [mm]" value={prS} step={0.1} onChange={setPrS} />
+                <NumField label="De [mm]" value={prDe} step={1} onChange={setPrDe} help={HELP_CAMPOS.prDe} />
+                <NumField label="Di [mm]" value={prDi} step={0.5} onChange={setPrDi} help={HELP_CAMPOS.prDi} />
+                <NumField label="Espessura t [mm]" value={prT} step={0.2} onChange={setPrT} help={HELP_CAMPOS.prT} />
+                <NumField label="Altura h0 [mm]" value={prH0} step={0.1} onChange={setPrH0} help={HELP_CAMPOS.prH0} />
+                <NumField label="Deflexão s [mm]" value={prS} step={0.1} onChange={setPrS} help={HELP_CAMPOS.prS} />
               </div>
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Tipo de empilhamento</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Tipo de empilhamento</span>
+                  <FieldHelp text={HELP_CAMPOS.prTipoEmp} label="Tipo de empilhamento" />
+                </label>
                 <select
                   value={prTipoEmp}
                   onChange={(e) => handlePrTipoEmpChange(e.target.value as "unico" | "serie" | "paralelo" | "misto")}
@@ -1344,7 +1445,10 @@ export default function HomePage() {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs text-slate-500 dark:text-slate-400">Série (S)</label>
+                  <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                    <span>Série (S)</span>
+                    <FieldHelp text={HELP_CAMPOS.prSerie} label="Série (S)" />
+                  </label>
                   <input
                     type="number"
                     min={prTipoEmp === "unico" || prTipoEmp === "paralelo" ? 1 : 2}
@@ -1357,7 +1461,10 @@ export default function HomePage() {
                   />
                 </div>
                 <div>
-                  <label className="text-xs text-slate-500 dark:text-slate-400">Paralelo (P)</label>
+                  <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                    <span>Paralelo (P)</span>
+                    <FieldHelp text={HELP_CAMPOS.prPar} label="Paralelo (P)" />
+                  </label>
                   <input
                     type="number"
                     min={prTipoEmp === "unico" || prTipoEmp === "serie" ? 1 : 2}
@@ -1371,7 +1478,10 @@ export default function HomePage() {
                 </div>
               </div>
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Série DIN 2093</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Série DIN 2093</span>
+                  <FieldHelp text={HELP_CAMPOS.prSerieNorma} label="Série DIN 2093" />
+                </label>
                 <select
                   value={prSerieNorma}
                   onChange={(e) => setPrSerieNorma(e.target.value as SerieMolaPrato)}
@@ -1531,7 +1641,10 @@ export default function HomePage() {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <aside className="no-print space-y-4 rounded-md border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70 lg:col-span-4">
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Tipo de mola para otimizar</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Tipo de mola para otimizar</span>
+                  <FieldHelp text={HELP_CAMPOS.optTipo} label="Tipo de mola para otimizar" />
+                </label>
                 <select
                   value={optTipo}
                   onChange={(e) => setOptTipo(e.target.value as "compressao" | "tracao" | "torcao" | "prato")}
@@ -1544,7 +1657,10 @@ export default function HomePage() {
                 </select>
               </div>
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400">Material</label>
+                <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                  <span>Material</span>
+                  <FieldHelp text={HELP_CAMPOS.material} label="Material" />
+                </label>
                 <select
                   value={optMat}
                   onChange={(e) => setOptMat(e.target.value)}
@@ -1560,7 +1676,10 @@ export default function HomePage() {
 
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span>Temperatura [°C]</span>
+                  <span className="flex items-center">
+                    Temperatura [°C]
+                    <FieldHelp text={HELP_CAMPOS.temperatura} label="Temperatura" />
+                  </span>
                   <span className="font-mono text-[#00579D] dark:text-sky-400">{optTemp} °C</span>
                 </div>
                 <input
@@ -1577,7 +1696,10 @@ export default function HomePage() {
               {optTipo === "compressao" && (
                 <div className="space-y-3">
                   <div>
-                    <label className="text-xs text-slate-500 dark:text-slate-400">Modo de definição (EN 13906-1 §5)</label>
+                    <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                      <span>Modo de definição (EN 13906-1 §5)</span>
+                      <FieldHelp text={HELP_CAMPOS.optModoComp} label="Modo de definição" />
+                    </label>
                     <select
                       value={optModoComp}
                       onChange={(e) => setOptModoComp(e.target.value as "1ponto" | "2pontos")}
@@ -1588,18 +1710,18 @@ export default function HomePage() {
                     </select>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
-                    <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
+                    <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} help={HELP_CAMPOS.fs} />
                     {optModoComp === "2pontos" ? (
                       <>
-                        <NumField label="Pré-carga F1 [N]" value={optF1} step={25} onChange={setOptF1} />
-                        <NumField label="Força final F2 [N]" value={optF2} step={50} onChange={setOptF2} />
-                        <NumField label="Curso de operação h [mm]" value={optH} step={1} onChange={setOptH} />
+                        <NumField label="Pré-carga F1 [N]" value={optF1} step={25} onChange={setOptF1} help={HELP_CAMPOS.optF1} />
+                        <NumField label="Força final F2 [N]" value={optF2} step={50} onChange={setOptF2} help={HELP_CAMPOS.optF2} />
+                        <NumField label="Curso de operação h [mm]" value={optH} step={1} onChange={setOptH} help={HELP_CAMPOS.optH} />
                       </>
                     ) : (
                       <>
-                        <NumField label="Força alvo F2 [N]" value={optF2} step={50} onChange={setOptF2} />
+                        <NumField label="Força alvo F2 [N]" value={optF2} step={50} onChange={setOptF2} help={HELP_CAMPOS.optF2} />
                         <div className="col-span-2">
-                          <NumField label="Deflexão s2 [mm]" value={optS2} step={2} onChange={setOptS2} />
+                          <NumField label="Deflexão s2 [mm]" value={optS2} step={2} onChange={setOptS2} help={HELP_CAMPOS.optS2} />
                         </div>
                       </>
                     )}
@@ -1609,28 +1731,28 @@ export default function HomePage() {
 
               {optTipo === "tracao" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
-                  <NumField label="Força máx. Fmax [N]" value={optTrFmax} step={10} onChange={setOptTrFmax} />
-                  <NumField label="Curso s [mm]" value={optTrS} step={1} onChange={setOptTrS} />
-                  <NumField label="Pré-tensão F0 [N]" value={optTrF0} step={5} onChange={setOptTrF0} />
+                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} help={HELP_CAMPOS.fs} />
+                  <NumField label="Força máx. Fmax [N]" value={optTrFmax} step={10} onChange={setOptTrFmax} help={HELP_CAMPOS.optTrFmax} />
+                  <NumField label="Curso s [mm]" value={optTrS} step={1} onChange={setOptTrS} help={HELP_CAMPOS.trS} />
+                  <NumField label="Pré-tensão F0 [N]" value={optTrF0} step={5} onChange={setOptTrF0} help={HELP_CAMPOS.trF0} />
                 </div>
               )}
 
               {optTipo === "torcao" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} />
-                  <NumField label="Momento M [N·mm]" value={optToM} step={50} onChange={setOptToM} />
-                  <NumField label="Ângulo α [°]" value={optToAng} step={5} onChange={setOptToAng} />
-                  <NumField label="Braço [mm]" value={optToBraco} step={1} onChange={setOptToBraco} />
+                  <NumField label="Fator Segurança (FS)" value={optFs} step={0.05} onChange={setOptFs} help={HELP_CAMPOS.fs} />
+                  <NumField label="Momento M [N·mm]" value={optToM} step={50} onChange={setOptToM} help={HELP_CAMPOS.optToM} />
+                  <NumField label="Ângulo α [°]" value={optToAng} step={5} onChange={setOptToAng} help={HELP_CAMPOS.toAng} />
+                  <NumField label="Braço [mm]" value={optToBraco} step={1} onChange={setOptToBraco} help={HELP_CAMPOS.toBraco} />
                 </div>
               )}
 
               {optTipo === "prato" && (
                 <div className="grid grid-cols-2 gap-3">
-                  <NumField label="Força alvo [N]" value={optPrF} step={250} onChange={setOptPrF} />
-                  <NumField label="Curso total [mm]" value={optPrS} step={0.2} onChange={setOptPrS} />
+                  <NumField label="Força alvo [N]" value={optPrF} step={250} onChange={setOptPrF} help={HELP_CAMPOS.optPrF} />
+                  <NumField label="Curso total [mm]" value={optPrS} step={0.2} onChange={setOptPrS} help={HELP_CAMPOS.optPrS} />
                   <div className="col-span-2">
-                    <NumField label="De máx [mm] (0=livre)" value={optPrDeMax} step={5} onChange={setOptPrDeMax} />
+                    <NumField label="De máx [mm] (0=livre)" value={optPrDeMax} step={5} onChange={setOptPrDeMax} help={HELP_CAMPOS.optPrDeMax} />
                   </div>
                 </div>
               )}
@@ -1638,7 +1760,10 @@ export default function HomePage() {
               {optTipo !== "prato" && (
                 <>
                   <div>
-                    <label className="text-xs text-slate-500 dark:text-slate-400">Objetivo</label>
+                    <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+                      <span>Objetivo</span>
+                      <FieldHelp text={HELP_CAMPOS.optObj} label="Objetivo" />
+                    </label>
                     <select
                       value={optObj}
                       onChange={(e) => setOptObj(e.target.value as "massa" | "tensao")}
@@ -1849,16 +1974,57 @@ export default function HomePage() {
   );
 }
 
+function FieldHelp({ text, label }: { text: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <span
+      className="relative ml-1.5 inline-flex items-center align-middle"
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        aria-label={label ? `Ajuda sobre ${label}` : "Ajuda do campo"}
+        aria-expanded={open}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-slate-400/70 text-[10px] font-bold leading-none text-slate-500 transition hover:border-[#00579D] hover:bg-[#00579D] hover:text-white focus:outline-none focus:ring-2 focus:ring-sky-500 dark:border-slate-500 dark:text-slate-400 dark:hover:border-sky-400 dark:hover:bg-sky-500 dark:hover:text-slate-950"
+      >
+        ?
+      </button>
+
+      {open && (
+        <span
+          role="tooltip"
+          className="absolute bottom-full left-0 z-50 mb-2 w-60 rounded-md border border-slate-200 bg-white p-2.5 text-left text-[11px] font-normal leading-snug text-slate-700 shadow-lg dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+        >
+          {text}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function NumField({
   label,
   value,
   step,
   onChange,
+  help,
 }: {
   label: string;
   value: number;
   step: number;
   onChange: (v: number) => void;
+  help?: string;
 }) {
   const [text, setText] = useState(String(value));
   const [focused, setFocused] = useState(false);
@@ -1867,7 +2033,10 @@ function NumField({
 
   return (
     <div>
-      <label className="text-xs text-slate-500 dark:text-slate-400">{label}</label>
+      <label className="flex items-center text-xs text-slate-500 dark:text-slate-400">
+        <span>{label}</span>
+        {help && <FieldHelp text={help} label={label} />}
+      </label>
       <input
         type="number"
         step={step}
